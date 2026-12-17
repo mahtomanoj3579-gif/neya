@@ -78,6 +78,7 @@ class AlertService : Service() {
                     )
                 }
                 Intent.ACTION_BATTERY_CHANGED -> battery(c, i)
+                "android.intent.action.PHONE_STATE" -> phoneState(c, i)
             }
         }
     }
@@ -137,6 +138,7 @@ class AlertService : Service() {
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction("android.intent.action.PHONE_STATE")
         }
         registerReceiver(receiver, f)
 
@@ -191,6 +193,41 @@ class AlertService : Service() {
                 Speaker.speak(c, "battery", "बैटरी 100% फुल हो गई है जान, अब चार्जर हटा लो।")
             }
         } else if (pct < 100) Prefs.setFlag(c, "b100", false)
+    }
+
+    private var ringing = false
+    private var announcedFor: String? = null
+
+    @Suppress("DEPRECATION")
+    private fun phoneState(c: Context, i: Intent) {
+        val st = i.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+        if (st == TelephonyManager.EXTRA_STATE_RINGING) {
+            ringing = true
+            val num = i.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+            if (num != null && num != announcedFor) {
+                announcedFor = num
+                announceIncoming(c, num)
+            } else if (num == null && announcedFor == null) {
+                // number baad me aata hai; 2 sec tak na aaye to general bol do
+                main.postDelayed({
+                    if (ringing && announcedFor == null) {
+                        announcedFor = ""
+                        Speaker.speak(c, "incoming", "किसी का फ़ोन आ रहा है।")
+                    }
+                }, 2000)
+            }
+        } else {
+            ringing = false
+            announcedFor = null
+        }
+    }
+
+    private fun announceIncoming(c: Context, num: String) {
+        val text = if (num.isBlank()) "किसी अनजान नंबर से फ़ोन आ रहा है।" else {
+            val name = Callers.nameFor(c, num)
+            if (name != null) "$name का फ़ोन आ रहा है।" else "${Callers.spokenNumber(num)} से फ़ोन आ रहा है।"
+        }
+        Speaker.speak(c, "incoming", text)
     }
 
     private fun onCall(state: Int) {

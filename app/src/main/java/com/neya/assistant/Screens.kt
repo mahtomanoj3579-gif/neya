@@ -453,6 +453,25 @@ fun SettingsScreen() {
             Text("🔊  Awaaz test karo")
         }
         Spacer(Modifier.height(20.dp))
+        Text("Kin apps ke call / message bolne hain", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+        Spacer(Modifier.height(6.dp))
+        Msg.APPS.filter { Msg.installed(ctx, it) }.forEach { app ->
+            var on by remember { mutableStateOf(Prefs.msgAppOn(ctx, app.id)) }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(app.label, color = Ink, modifier = Modifier.weight(1f))
+                Switch(checked = on, onCheckedChange = { on = it; Prefs.setMsgApp(ctx, app.id, it) })
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        Button(
+            onClick = { ctx.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (Perms.notif(ctx)) "✓  Notification access chalu hai" else "Notification access chalu karo") }
+        Spacer(Modifier.height(20.dp))
         Text("Gemini", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(

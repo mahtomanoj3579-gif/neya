@@ -11,6 +11,7 @@ object Prefs {
         "airplane" to "Flight mode alerts",
         "call" to "Call alerts",
         "desktop" to "Desktop / home alerts",
+        "incoming" to "Incoming call / message alerts",
         "wake" to "Hamesha live sunna (hands-free)",
         "battery" to "Battery alerts"
     )
@@ -21,6 +22,10 @@ object Prefs {
     fun alertOn(c: Context, key: String) = sp(c).getBoolean("alert_$key", key != "desktop")
     fun setAlert(c: Context, key: String, on: Boolean) =
         sp(c).edit().putBoolean("alert_$key", on).apply()
+
+    fun msgAppOn(c: Context, id: String) =
+        sp(c).getBoolean("msgapp_$id", id == "sms" || id == "whatsapp" || id == "whatsapp_biz")
+    fun setMsgApp(c: Context, id: String, on: Boolean) = sp(c).edit().putBoolean("msgapp_$id", on).apply()
 
     fun geminiKey(c: Context): String = sp(c).getString("gemini_key", "") ?: ""
     fun setGeminiKey(c: Context, v: String) = sp(c).edit().putString("gemini_key", v.trim()).apply()

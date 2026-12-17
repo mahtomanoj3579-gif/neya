@@ -12,7 +12,7 @@ android {
         applicationId = "com.neya.assistant"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
+        versionCode = 3
         versionName = "2.0.0"
     }
 

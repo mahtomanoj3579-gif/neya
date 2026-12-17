@@ -108,7 +108,7 @@ class GeminiLive(
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(min, 4096) * 4)
+            .setBufferSizeInBytes(maxOf(min, 4096) * 2)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         // seedha loudspeaker (upar wale earpiece se nahi)
@@ -227,6 +227,15 @@ class GeminiLive(
                     "parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))
                 )
             )
+            .put(
+                "realtimeInputConfig", JSONObject().put(
+                    "automaticActivityDetection", JSONObject()
+                        .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+                        .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                        .put("prefixPaddingMs", 20)
+                        .put("silenceDurationMs", 400)
+                )
+            )
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
         return JSONObject().put("setup", setup).toString()
     }
@@ -311,7 +320,7 @@ class GeminiLive(
             return
         }
         micThread = Thread {
-            val buf = ByteArray(2560)
+            val buf = ByteArray(1280)
             while (running) {
                 if (!alwaysOn && ready && System.currentTimeMillis() - lastAudio > 45000) {
                     stop()
@@ -342,34 +351,53 @@ class GeminiLive(
     }
 }
 
-/** Text chat ke liye simple REST call. */
+/** Text chat ke liye simple REST call (busy/503 par dusre model se retry). */
 object GeminiChat {
+    private val MODELS = listOf("gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest")
+
     fun ask(ctx: Context, history: List<Pair<Boolean, String>>): String {
         val key = Prefs.geminiKey(ctx)
         if (key.isBlank()) return "Pehle Settings me Gemini key daalo, dost."
-        return try {
-            val contents = JSONArray()
-            history.forEach { (me, t) ->
-                contents.put(
-                    JSONObject().put("role", if (me) "user" else "model")
-                        .put("parts", JSONArray().put(JSONObject().put("text", t)))
-                )
-            }
-            val body = JSONObject()
-                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))))
-                .put("contents", contents)
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$key")
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            Http.client.newCall(req).execute().use { r ->
-                val s = r.body?.string().orEmpty()
-                if (!r.isSuccessful) return "Gemini error ${r.code}. Key ya internet check karo."
-                JSONObject(s).getJSONArray("candidates").getJSONObject(0)
-                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            }
-        } catch (e: Exception) {
-            "Net ya key me dikkat hai, ek baar check karo."
+        val contents = JSONArray()
+        history.forEach { (me, t) ->
+            contents.put(
+                JSONObject().put("role", if (me) "user" else "model")
+                    .put("parts", JSONArray().put(JSONObject().put("text", t)))
+            )
         }
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))))
+            .put("contents", contents)
+            .toString()
+        var lastCode = 0
+        var lastMsg = ""
+        for (round in 0..1) {
+            for (m in MODELS) {
+                try {
+                    val req = Request.Builder()
+                        .url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=$key")
+                        .post(body.toRequestBody("application/json".toMediaType()))
+                        .build()
+                    Http.client.newCall(req).execute().use { r ->
+                        val s = r.body?.string().orEmpty()
+                        if (r.isSuccessful) {
+                            return JSONObject(s).getJSONArray("candidates").getJSONObject(0)
+                                .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                        }
+                        lastCode = r.code
+                        lastMsg = try { JSONObject(s).getJSONObject("error").getString("message") } catch (e: Exception) { "" }
+                        // key galat / permission: dusre model se bhi nahi chalega
+                        if (r.code == 400 || r.code == 401 || r.code == 403) {
+                            return "Gemini error ${r.code}: ${lastMsg.take(120)}"
+                        }
+                    }
+                } catch (e: Exception) {
+                    lastMsg = e.message.orEmpty()
+                }
+                try { Thread.sleep(500) } catch (e: Exception) { }
+            }
+            try { Thread.sleep(1500) } catch (e: Exception) { }
+        }
+        return "Gemini abhi busy hai ($lastCode). Thodi der baad dobara try karo."
     }
 }

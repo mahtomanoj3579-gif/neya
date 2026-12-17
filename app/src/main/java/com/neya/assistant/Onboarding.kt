@@ -21,6 +21,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -205,60 +208,31 @@ fun SplashScreen(onDone: () -> Unit) {
         delay(250)
         onDone()
     }
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF1B0B3A), Color(0xFF2A1670), Color(0xFF0B1E5B)))
+    val navy = Color(0xFF070B22)
+    Box(Modifier.fillMaxSize().background(navy)) {
+        Image(
+            painter = painterResource(R.drawable.splash_girl),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f).align(Alignment.TopCenter)
         )
-    ) {
-        Starfield(Modifier.fillMaxSize())
-        Canvas(Modifier.fillMaxSize()) {
-            // chaand
-            drawCircle(Color(0x33FFFFFF), radius = size.width * 0.2f, center = Offset(size.width * 0.74f, size.height * 0.2f))
-            drawCircle(Color(0xFFFFF3D6), radius = size.width * 0.11f, center = Offset(size.width * 0.74f, size.height * 0.2f))
-            // neon skyline
-            val rnd = Random(7)
-            val base = size.height * 0.74f
-            var x = 0f
-            while (x < size.width) {
-                val w = 44f + rnd.nextFloat() * 70f
-                val h = size.height * (0.10f + rnd.nextFloat() * 0.2f)
-                drawRect(Color(0xFF0D0724), Offset(x, base - h), Size(w, h + size.height))
-                var wy = base - h + 14f
-                while (wy < base - 8f) {
-                    var wx = x + 8f
-                    while (wx < x + w - 12f) {
-                        if (rnd.nextFloat() > 0.55f) {
-                            val col = if (rnd.nextBoolean()) Color(0xFFFF4081) else Color(0xFF00E5FF)
-                            drawRect(col.copy(alpha = 0.8f), Offset(wx, wy), Size(8f, 10f))
-                        }
-                        wx += 18f
-                    }
-                    wy += 22f
-                }
-                x += w + 3f
-            }
-            // neon glow zameen par
-            drawRect(
-                Brush.verticalGradient(listOf(Color(0x00FF4081), Color(0x66FF4081)), startY = base, endY = size.height),
-                Offset(0f, base), Size(size.width, size.height - base)
-            )
-        }
-        Text("♥", color = Color(0xFFFF4081), fontSize = 34.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 44.dp, top = 140.dp))
-        Text("♥", color = Color(0xFF00E5FF), fontSize = 22.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 60.dp, top = 260.dp))
-        Text("♥", color = Color(0xFFFFAB40), fontSize = 26.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 70.dp, bottom = 120.dp))
-        NeyaOrb(Modifier.align(Alignment.Center).size(210.dp))
+        Box(
+            Modifier.fillMaxWidth().fillMaxHeight(0.5f).align(Alignment.BottomCenter)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, navy.copy(alpha = 0.92f), navy)))
+        )
         Column(
-            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 42.dp, start = 40.dp, end = 40.dp),
+            Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = 36.dp, start = 36.dp, end = 36.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("neya", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Light, letterSpacing = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            Text("Tumhari AI. Tumhari awaaz.", color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp)
-            Spacer(Modifier.height(22.dp))
+            Text("neya", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Bold, letterSpacing = 14.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Ek second… load ho raha hai  ♥", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp)
+            Spacer(Modifier.height(20.dp))
             LinearProgressIndicator(
                 progress = { prog.value },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
-                color = Cyan, trackColor = Color.White.copy(alpha = 0.15f)
+                modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+                color = Color(0xFFFF4DA6), trackColor = Color.White.copy(alpha = 0.18f)
             )
         }
     }
@@ -444,8 +418,11 @@ object Perms {
         return a.contains(c.packageName) || v.contains(c.packageName)
     }
 
+    fun notif(c: Context) =
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName)
+
     fun status(c: Context): List<Boolean> =
-        listOf(runtimeOk(c), battery(c), overlay(c), data(c), a11y(c), assistant(c))
+        listOf(runtimeOk(c), battery(c), overlay(c), data(c), a11y(c), assistant(c), notif(c))
 }
 
 private val STEP_TITLES = listOf(
@@ -454,7 +431,8 @@ private val STEP_TITLES = listOf(
     "Draw over other apps" to "Screen ke chaaro taraf light glow ke liye",
     "Unrestricted data" to "Background me data hamesha chalu rahe",
     "Accessibility service" to "Screen padhne aur system events track karne ke liye",
-    "Default assistant" to "Phone ka default assistant banne ke liye"
+    "Default assistant" to "Phone ka default assistant banne ke liye",
+    "Notification access" to "Call aur message (SMS, WhatsApp) bolkar batane ke liye"
 )
 
 @Composable
@@ -499,6 +477,7 @@ fun PermScreen(onDone: () -> Unit) {
                 } catch (e: Exception) {
                     ctx.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
                 }
+                6 -> ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
         } catch (e: Exception) {
             try { appDetails() } catch (e2: Exception) { }

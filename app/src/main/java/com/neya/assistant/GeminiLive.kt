@@ -53,6 +53,7 @@ class GeminiLive(
     private var track: AudioTrack? = null
     @Volatile private var running = false
     @Volatile private var ready = false
+    @Volatile private var lastAudio = 0L
     private var micThread: Thread? = null
 
     fun start() {
@@ -193,6 +194,7 @@ class GeminiLive(
 
         if (j.has("setupComplete")) {
             ready = true
+            lastAudio = System.currentTimeMillis()
             onStatus("Bolo, main sun rahi hoon…")
             startMic()
             return
@@ -205,6 +207,7 @@ class GeminiLive(
                 for (i in 0 until parts.length()) {
                     val data = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data")
                     if (!data.isNullOrEmpty()) {
+                        lastAudio = System.currentTimeMillis()
                         val bytes = Base64.decode(data, Base64.DEFAULT)
                         try { track?.write(bytes, 0, bytes.size) } catch (e: Exception) { }
                     }
@@ -277,6 +280,10 @@ class GeminiLive(
         micThread = Thread {
             val buf = ByteArray(2560)
             while (running) {
+                if (ready && System.currentTimeMillis() - lastAudio > 45000) {
+                    stop()
+                    break
+                }
                 val n = rec.read(buf, 0, buf.size)
                 if (n > 0 && ready) {
                     val b64 = Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)

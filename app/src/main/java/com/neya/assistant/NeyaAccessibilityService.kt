@@ -36,7 +36,7 @@ class NeyaAccessibilityService : AccessibilityService() {
         if (pkg == lastPkg) return
         lastPkg = pkg
         when {
-            pkg == homePkg() -> Speaker.speak(this, "desktop", "डेस्कटॉप चालू है।", 4000)
+            pkg == homePkg() -> Speaker.speak(this, "desktop", "डेस्कटॉप चालू है।", 60000)
             isDialer(pkg) -> Speaker.speak(this, "call", "कॉल की जा रही है।", 4000)
         }
     }

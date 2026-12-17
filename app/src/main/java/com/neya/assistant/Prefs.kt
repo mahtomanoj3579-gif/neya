@@ -11,13 +11,14 @@ object Prefs {
         "airplane" to "Flight mode alerts",
         "call" to "Call alerts",
         "desktop" to "Desktop / home alerts",
+        "wake" to "Hey neya — bolkar jagao (hands-free)",
         "battery" to "Battery alerts"
     )
 
     private fun sp(c: Context) =
         c.applicationContext.getSharedPreferences("neya_prefs", Context.MODE_PRIVATE)
 
-    fun alertOn(c: Context, key: String) = sp(c).getBoolean("alert_$key", true)
+    fun alertOn(c: Context, key: String) = sp(c).getBoolean("alert_$key", key != "desktop")
     fun setAlert(c: Context, key: String, on: Boolean) =
         sp(c).edit().putBoolean("alert_$key", on).apply()
 

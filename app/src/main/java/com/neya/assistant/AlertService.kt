@@ -5,7 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -69,8 +77,6 @@ class AlertService : Service() {
                         if (on) "फ्लाइट मोड ऑन हो गया है।" else "फ्लाइट मोड ऑफ हो गया है।"
                     )
                 }
-                Intent.ACTION_SCREEN_ON ->
-                    Speaker.speak(c, "desktop", "डेस्कटॉप चालू है।", 4000)
                 Intent.ACTION_BATTERY_CHANGED -> battery(c, i)
             }
         }
@@ -103,8 +109,16 @@ class AlertService : Service() {
             .setContentIntent(pi)
             .setOngoing(true)
             .build()
-        val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, 1, n, type)
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val special = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
+        val withMic = if (Build.VERSION.SDK_INT >= 34) special or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        try {
+            ServiceCompat.startForeground(this, 1, n, if (micOk) withMic else special)
+        } catch (e: Exception) {
+            // boot ke baad mic-type allowed nahi hota; app ek baar kholne par wake word chalu ho jayega
+            ServiceCompat.startForeground(this, 1, n, special)
+        }
     }
 
     private fun registerAll() {
@@ -122,12 +136,12 @@ class AlertService : Service() {
 
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
-            addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         registerReceiver(receiver, f)
 
         registerCall()
+        main.postDelayed(wakeTick, 2000)
     }
 
     private fun hasNet(): Boolean {
@@ -216,7 +230,113 @@ class AlertService : Service() {
         }
     }
 
+    // ---------------------------------------------------------------- "neya" wake word
+
+    private var recognizer: SpeechRecognizer? = null
+    private val wakeWords = listOf("neya", "neyaa", "नेया", "नेआ", "निया", "नैया")
+
+    private val wakeTick = object : Runnable {
+        override fun run() {
+            wakeCheck()
+            main.postDelayed(this, 3000)
+        }
+    }
+
+    private fun wakeCheck() {
+        val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        val want = micOk && Prefs.alertOn(this, "wake") && !LiveController.active
+        if (want && recognizer == null) startWake()
+        else if (!want && recognizer != null) stopWake()
+    }
+
+    private fun googleRecognizerInstalled(): Boolean = try {
+        packageManager.getPackageInfo("com.google.android.googlequicksearchbox", 0)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun startWake() {
+        try {
+            // neya ka apna stub recognizer nahi, Google ka asli recognizer use karo
+            val r = if (googleRecognizerInstalled()) {
+                SpeechRecognizer.createSpeechRecognizer(
+                    this,
+                    ComponentName(
+                        "com.google.android.googlequicksearchbox",
+                        "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+                    )
+                )
+            } else SpeechRecognizer.createSpeechRecognizer(this)
+            r.setRecognitionListener(wakeListener)
+            recognizer = r
+            listenOnce()
+        } catch (e: Exception) {
+            recognizer = null
+        }
+    }
+
+    private fun listenOnce() {
+        val r = recognizer ?: return
+        try {
+            r.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            )
+        } catch (e: Exception) { }
+    }
+
+    private fun stopWake() {
+        val r = recognizer ?: return
+        recognizer = null
+        try { r.cancel() } catch (e: Exception) { }
+        try { r.destroy() } catch (e: Exception) { }
+    }
+
+    private fun heard(list: List<String>?) {
+        if (list == null || recognizer == null) return
+        val hit = list.any { t -> wakeWords.any { t.lowercase().contains(it) } }
+        if (hit) {
+            stopWake()
+            LiveController.start(this)
+        }
+    }
+
+    private val wakeListener = object : RecognitionListener {
+        override fun onResults(results: Bundle?) {
+            heard(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+            main.postDelayed({ if (recognizer != null) listenOnce() }, 400)
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            heard(partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+        }
+
+        override fun onError(error: Int) {
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                stopWake()
+                return
+            }
+            val delay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 2000L else 700L
+            main.postDelayed({ if (recognizer != null) listenOnce() }, delay)
+        }
+
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
     override fun onDestroy() {
+        main.removeCallbacks(wakeTick)
+        stopWake()
         try { getSystemService(CameraManager::class.java).unregisterTorchCallback(torchCb) } catch (e: Exception) { }
         try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(netCb) } catch (e: Exception) { }
         try { unregisterReceiver(receiver) } catch (e: Exception) { }

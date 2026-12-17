@@ -1,0 +1,322 @@
+package com.neya.assistant
+
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Gemini Multimodal Live API (WebSocket) — live call jaisi baatcheet.
+ * Mic 16kHz PCM -> Gemini, Gemini 24kHz PCM -> speaker. Barge-in: 'interrupted' aate hi playback flush.
+ */
+class GeminiLive(
+    private val ctx: Context,
+    private val onStatus: (String) -> Unit,
+    private val onEnd: () -> Unit
+) {
+    companion object {
+        // Pehla model chalega, na chale to agla try hota hai. Settings me custom model bhi de sakte ho.
+        val DEFAULT_MODELS = listOf(
+            "gemini-2.5-flash-native-audio-preview-09-2025",
+            "gemini-live-2.5-flash-preview",
+            "gemini-2.0-flash-live-001"
+        )
+    }
+
+    private val client = OkHttpClient.Builder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
+        .build()
+
+    private val models: List<String> =
+        listOfNotNull(Prefs.liveModel(ctx).ifBlank { null }) + DEFAULT_MODELS
+
+    private var modelIdx = 0
+    private var ws: WebSocket? = null
+    private var record: AudioRecord? = null
+    private var track: AudioTrack? = null
+    @Volatile private var running = false
+    @Volatile private var ready = false
+    private var micThread: Thread? = null
+
+    fun start() {
+        running = true
+        ready = false
+        modelIdx = 0
+        GlowOverlay.show(ctx)
+        initTrack()
+        connect()
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        ready = false
+        try { ws?.close(1000, "bye") } catch (e: Exception) { }
+        ws = null
+        try { record?.stop() } catch (e: Exception) { }
+        try { record?.release() } catch (e: Exception) { }
+        record = null
+        try { track?.stop() } catch (e: Exception) { }
+        try { track?.release() } catch (e: Exception) { }
+        track = null
+        GlowOverlay.hide(ctx)
+        onEnd()
+    }
+
+    private fun initTrack() {
+        val rate = 24000
+        val min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(rate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(min, 4096) * 4)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        track?.play()
+    }
+
+    private fun connect() {
+        val key = Prefs.geminiKey(ctx)
+        val url = "wss://generativelanguage.googleapis.com/ws/" +
+            "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key"
+        onStatus("Connect ho rahi hoon…")
+        ws = client.newWebSocket(Request.Builder().url(url).build(), listener)
+    }
+
+    private fun nextModelOrFail(msg: String) {
+        if (!running) return
+        if (!ready && modelIdx < models.lastIndex) {
+            modelIdx++
+            try { ws?.cancel() } catch (e: Exception) { }
+            connect()
+        } else {
+            onStatus("Connect nahi hua: $msg")
+            stop()
+        }
+    }
+
+    private val listener = object : WebSocketListener() {
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (webSocket !== ws) return
+            webSocket.send(setupMessage())
+        }
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            if (webSocket !== ws) return
+            handle(text)
+        }
+
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+            if (webSocket !== ws) return
+            handle(bytes.utf8())
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (webSocket !== ws) return
+            nextModelOrFail(t.message ?: "network error")
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (webSocket !== ws) return
+            if (running) nextModelOrFail(if (reason.isNotBlank()) reason else "closed $code")
+        }
+    }
+
+    private fun setupMessage(): String {
+        val photo = JSONObject()
+            .put("name", "take_photo")
+            .put("description", "Phone ke front ya back camera se photo kheench kar Pictures/neya me save karo.")
+            .put(
+                "parameters", JSONObject()
+                    .put("type", "OBJECT")
+                    .put(
+                        "properties", JSONObject().put(
+                            "camera", JSONObject()
+                                .put("type", "STRING")
+                                .put("enum", JSONArray().put("front").put("back").put("both"))
+                        )
+                    )
+                    .put("required", JSONArray().put("camera"))
+            )
+        val setup = JSONObject()
+            .put("model", "models/" + models[modelIdx])
+            .put(
+                "generationConfig", JSONObject()
+                    .put("responseModalities", JSONArray().put("AUDIO"))
+                    .put(
+                        "speechConfig", JSONObject().put(
+                            "voiceConfig", JSONObject().put(
+                                "prebuiltVoiceConfig", JSONObject().put("voiceName", "Aoede")
+                            )
+                        )
+                    )
+            )
+            .put(
+                "systemInstruction", JSONObject().put(
+                    "parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))
+                )
+            )
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(photo))))
+        return JSONObject().put("setup", setup).toString()
+    }
+
+    private fun handle(msg: String) {
+        val j = try { JSONObject(msg) } catch (e: Exception) { return }
+
+        if (j.has("setupComplete")) {
+            ready = true
+            onStatus("Bolo, main sun rahi hoon…")
+            startMic()
+            return
+        }
+
+        j.optJSONObject("serverContent")?.let { sc ->
+            if (sc.optBoolean("interrupted")) flushTrack()
+            val parts = sc.optJSONObject("modelTurn")?.optJSONArray("parts")
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val data = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data")
+                    if (!data.isNullOrEmpty()) {
+                        val bytes = Base64.decode(data, Base64.DEFAULT)
+                        try { track?.write(bytes, 0, bytes.size) } catch (e: Exception) { }
+                    }
+                }
+            }
+        }
+
+        j.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
+            val responses = JSONArray()
+            for (i in 0 until calls.length()) {
+                val c = calls.getJSONObject(i)
+                val name = c.optString("name")
+                var result = "unknown function"
+                if (name == "take_photo") {
+                    val cam = c.optJSONObject("args")?.optString("camera").orEmpty().ifBlank { "back" }
+                    ctx.startActivity(
+                        Intent(ctx, CameraActivity::class.java)
+                            .putExtra("camera", cam)
+                            .putExtra("auto", true)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                    result = "photo kheench li gayi"
+                }
+                responses.put(
+                    JSONObject().put("id", c.optString("id")).put("name", name)
+                        .put("response", JSONObject().put("result", result))
+                )
+            }
+            ws?.send(
+                JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString()
+            )
+        }
+    }
+
+    private fun flushTrack() {
+        try {
+            track?.pause()
+            track?.flush()
+            track?.play()
+        } catch (e: Exception) { }
+    }
+
+    private fun startMic() {
+        if (micThread != null) return
+        val rate = 16000
+        val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        val rec = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 4096) * 2
+            )
+        } catch (e: Exception) {
+            onStatus("Mic nahi khula")
+            stop()
+            return
+        }
+        try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(rec.audioSessionId)?.enabled = true
+            }
+        } catch (e: Exception) { }
+        record = rec
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            onStatus("Mic nahi khula")
+            stop()
+            return
+        }
+        micThread = Thread {
+            val buf = ByteArray(2560)
+            while (running) {
+                val n = rec.read(buf, 0, buf.size)
+                if (n > 0 && ready) {
+                    val b64 = Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)
+                    ws?.send(
+                        "{\"realtimeInput\":{\"audio\":{\"data\":\"$b64\",\"mimeType\":\"audio/pcm;rate=16000\"}}}"
+                    )
+                } else if (n < 0) break
+            }
+        }.also { it.start() }
+    }
+}
+
+/** Text chat ke liye simple REST call. */
+object GeminiChat {
+    fun ask(ctx: Context, history: List<Pair<Boolean, String>>): String {
+        val key = Prefs.geminiKey(ctx)
+        if (key.isBlank()) return "Pehle Settings me Gemini key daalo, dost."
+        return try {
+            val contents = JSONArray()
+            history.forEach { (me, t) ->
+                contents.put(
+                    JSONObject().put("role", if (me) "user" else "model")
+                        .put("parts", JSONArray().put(JSONObject().put("text", t)))
+                )
+            }
+            val body = JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))))
+                .put("contents", contents)
+            val req = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=$key")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            Http.client.newCall(req).execute().use { r ->
+                val s = r.body?.string().orEmpty()
+                if (!r.isSuccessful) return "Gemini error ${r.code}. Key ya internet check karo."
+                JSONObject(s).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+            }
+        } catch (e: Exception) {
+            "Net ya key me dikkat hai, ek baar check karo."
+        }
+    }
+}

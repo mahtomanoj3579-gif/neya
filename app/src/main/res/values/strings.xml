@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">neya</string>
+    <string name="a11y_desc">neya ko screen padhne aur system events (dialer, home screen) track karne dene ke liye.</string>
+</resources>

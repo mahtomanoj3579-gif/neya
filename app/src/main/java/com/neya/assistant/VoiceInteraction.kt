@@ -12,20 +12,12 @@ import android.speech.SpeechRecognizer
 /** neya ko phone ka Default Digital Assistant banne layak banata hai. */
 class NeyaInteractionService : VoiceInteractionService()
 
-class NeyaSessionService : VoiceInteractionSessionService() {
-    override fun onNewSession(args: Bundle?): VoiceInteractionSession = NeyaSession(this)
-}
-
 class NeyaSession(ctx: Context) : VoiceInteractionSession(ctx) {
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
-        try {
-            context.startActivity(
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra("live", true)
-            )
-        } catch (e: Exception) { }
+        // App nahi kholta — sirf live sunna chalu karta hai
+        LiveController.pausedByUser = false
+        LiveController.start(context.applicationContext, true)
         hide()
     }
 }

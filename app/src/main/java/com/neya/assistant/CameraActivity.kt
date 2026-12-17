@@ -24,6 +24,20 @@ import java.util.Locale
 
 /** Front + back camera se photo -> Pictures/neya/. auto=true par bina button dabaye khud khinch kar band. */
 class CameraActivity : ComponentActivity() {
+    companion object {
+        @Volatile var active = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        active = true
+    }
+
+    override fun onPause() {
+        active = false
+        super.onPause()
+    }
+
     private lateinit var preview: PreviewView
     private var capture: ImageCapture? = null
     private var front = false

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -79,6 +80,15 @@ class AlertService : Service() {
                 }
                 Intent.ACTION_BATTERY_CHANGED -> battery(c, i)
                 "android.intent.action.PHONE_STATE" -> phoneState(c, i)
+                Intent.ACTION_POWER_CONNECTED -> power(c)
+                BluetoothAdapter.ACTION_STATE_CHANGED -> when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                    BluetoothAdapter.STATE_ON -> Speaker.speak(c, "radios", "ब्लूटूथ ऑन हो गया है।", 3000)
+                    BluetoothAdapter.STATE_OFF -> Speaker.speak(c, "radios", "ब्लूटूथ ऑफ हो गया है।", 3000)
+                }
+                "android.net.wifi.WIFI_AP_STATE_CHANGED" -> when (i.getIntExtra("wifi_state", -1)) {
+                    13 -> Speaker.speak(c, "radios", "हॉटस्पॉट ऑन हो गया है।", 3000)
+                    11 -> Speaker.speak(c, "radios", "हॉटस्पॉट ऑफ हो गया है।", 3000)
+                }
             }
         }
     }
@@ -139,10 +149,16 @@ class AlertService : Service() {
             addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction("android.intent.action.PHONE_STATE")
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+            addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
         }
         registerReceiver(receiver, f)
 
         registerCall()
+        try {
+            getSystemService(CameraManager::class.java).registerAvailabilityCallback(camCb, main)
+        } catch (e: Exception) { }
         main.postDelayed(wakeTick, 2000)
     }
 
@@ -193,6 +209,30 @@ class AlertService : Service() {
                 Speaker.speak(c, "battery", "बैटरी 100% फुल हो गई है जान, अब चार्जर हटा लो।")
             }
         } else if (pct < 100) Prefs.setFlag(c, "b100", false)
+    }
+
+    private val startAt = System.currentTimeMillis()
+
+    private val camCb = object : CameraManager.AvailabilityCallback() {
+        override fun onCameraUnavailable(cameraId: String) {
+            if (System.currentTimeMillis() - startAt < 4000 || CameraActivity.active) return
+            Speaker.speak(this@AlertService, "camera", "कैमरा चालू हो गया है।", 15000)
+        }
+    }
+
+    /** Charger lagte hi battery % ke hisaab se bolti hai. */
+    private fun power(c: Context) {
+        val bi = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return
+        val level = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        val pct = if (level < 0 || scale <= 0) 50 else level * 100 / scale
+        val msg = when {
+            pct <= 10 -> "जान, चार्ज की बहुत ज़रूरत थी, थैंक यू।"
+            pct < 50 -> "चार्ज की ज़रूरत थी, थैंक्स।"
+            pct > 80 -> "अभी बहुत चार्ज है।"
+            else -> "चार्जिंग चालू हो गई है।"
+        }
+        Speaker.speak(c, "battery", msg, 5000)
     }
 
     private var ringing = false
@@ -291,6 +331,7 @@ class AlertService : Service() {
     override fun onDestroy() {
         main.removeCallbacks(wakeTick)
         try { getSystemService(CameraManager::class.java).unregisterTorchCallback(torchCb) } catch (e: Exception) { }
+        try { getSystemService(CameraManager::class.java).unregisterAvailabilityCallback(camCb) } catch (e: Exception) { }
         try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(netCb) } catch (e: Exception) { }
         try { unregisterReceiver(receiver) } catch (e: Exception) { }
         try {

@@ -1,5 +1,7 @@
 package com.neya.assistant
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -434,6 +436,9 @@ fun SettingsScreen() {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(Prefs.geminiKey(ctx)) }
     var model by remember { mutableStateOf(Prefs.liveModel(ctx)) }
+    var uname by remember { mutableStateOf(Prefs.userName(ctx)) }
+    var game by remember { mutableStateOf(Prefs.gameAllowed(ctx)) }
+    var qs by remember { mutableStateOf(Prefs.flag(ctx, "qslock")) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Voice alerts", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
@@ -481,10 +486,59 @@ fun SettingsScreen() {
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
+            value = uname, onValueChange = { uname = it; Prefs.setUserName(ctx, it) },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Mera naam (neya isi naam se bulayegi)") }
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
             value = model, onValueChange = { model = it; Prefs.setLiveModel(ctx, it) },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("Live model (optional)") }, placeholder = { Text("auto") }
         )
+        Spacer(Modifier.height(20.dp))
+        Text("Game helper", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Meri jagah game khelne do", color = Ink)
+                Text("Bolo: 'meri jagah game khelo'. neya screenshot dekhkar tap/swipe se khelegi. " +
+                    "Online games (jaise Free Fire) me auto-play se account ban ho sakta hai.", color = Ink.copy(alpha = 0.55f), fontSize = 11.5.sp)
+            }
+            Switch(checked = game, onCheckedChange = { game = it; Prefs.setGameAllowed(ctx, it) })
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Security", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+        Spacer(Modifier.height(6.dp))
+        val admin = ComponentName(ctx, NeyaAdmin::class.java)
+        val adminOn = ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(admin)
+        Button(
+            onClick = {
+                ctx.startActivity(
+                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Galat PIN dalne par neya bolkar chetavni degi.")
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (adminOn) "✓  Galat PIN alert chalu hai" else "Galat PIN alert chalu karo (Device admin)") }
+        Spacer(Modifier.height(6.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Quick settings PIN lock", color = Ink)
+                Text("Experimental: control center kholte hi phone ka PIN maangega. Sab phones par ek jaisa nahi chalta.",
+                    color = Ink.copy(alpha = 0.55f), fontSize = 11.5.sp)
+            }
+            Switch(checked = qs, onCheckedChange = { qs = it; Prefs.setFlag(ctx, "qslock", it) })
+        }
         Spacer(Modifier.height(20.dp))
         Text("neya V${BuildConfig.VERSION_NAME}", color = Ink.copy(alpha = 0.5f))
     }
@@ -559,5 +613,20 @@ fun InfoScreen(title: String) {
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = Ink)
         Spacer(Modifier.height(12.dp))
         Text(body, color = Ink.copy(alpha = 0.8f), lineHeight = 22.sp)
+        if (title == "About") {
+            val ctx = LocalContext.current
+            Spacer(Modifier.height(20.dp))
+            Text("Developer", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(Dev.NAME, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Ink)
+            Text(Dev.PLACE, color = Ink.copy(alpha = 0.7f))
+            Spacer(Modifier.height(12.dp))
+            listOf("▶  YouTube" to Dev.YOUTUBE, "📷  Instagram" to Dev.INSTAGRAM, "👍  Facebook" to Dev.FACEBOOK).forEach { (l, u) ->
+                Button(
+                    onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                ) { Text(l) }
+            }
+        }
     }
 }

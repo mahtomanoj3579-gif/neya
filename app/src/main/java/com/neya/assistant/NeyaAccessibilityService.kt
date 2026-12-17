@@ -3,11 +3,15 @@ package com.neya.assistant
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
+import java.io.ByteArrayOutputStream
+import android.view.Display
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -46,13 +50,29 @@ class NeyaAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
-        if (pkg == "com.android.systemui" || pkg == packageName) return
+        if (pkg.contains("systemui")) {
+            maybeLockShade(e)
+            return
+        }
+        if (pkg == packageName) return
         if (pkg == lastPkg) return
         lastPkg = pkg
         when {
             pkg == homePkg() -> Speaker.speak(this, "desktop", "डेस्कटॉप चालू है।", 60000)
             isDialer(pkg) -> Speaker.speak(this, "call", "कॉल की जा रही है।", 4000)
         }
+    }
+
+    /** (Experimental) Quick settings / control center kholte hi device PIN maangta hai. */
+    private fun maybeLockShade(e: AccessibilityEvent) {
+        if (!Prefs.flag(this, "qslock")) return
+        val cls = e.className?.toString().orEmpty()
+        val hit = listOf("Shade", "QuickSettings", "ControlCenter", "QSPanel").any { cls.contains(it, true) }
+        if (!hit) return
+        if (AuthActivity.showing || System.currentTimeMillis() < AuthActivity.graceUntil) return
+        try {
+            startActivity(Intent(this, AuthActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (ex: Exception) { }
     }
 
     override fun onInterrupt() {}
@@ -86,17 +106,17 @@ class NeyaAccessibilityService : AccessibilityService() {
         return null
     }
 
-    fun tap(x: Float, y: Float): Boolean {
+    fun tap(x: Float, y: Float, ms: Long = 70): Boolean {
         val p = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, 70)).build()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
         return dispatchGesture(g, null, null)
     }
 
-    private fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, ms: Long = 350): Boolean {
         val p = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, 350)).build()
+            .addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
         return dispatchGesture(g, null, null)
     }
 
@@ -176,20 +196,99 @@ class NeyaAccessibilityService : AccessibilityService() {
         else swipe(x, m.heightPixels * 0.28f, x, m.heightPixels * 0.72f)
     }
 
-    /** YouTube search results me pehla video chalata hai. */
-    fun playFirstVideo(): Boolean {
-        repeat(4) {
-            val root = rootInActiveWindow
-            if (root != null) {
-                val node = findFirst(root) {
-                    val d = it.contentDescription?.toString()?.lowercase().orEmpty()
-                    d.contains("play video") || d.contains("वीडियो चलाएं") || d.contains("वीडियो चलाएँ")
-                }
-                if (node != null && clickNode(node)) return true
-            }
-            Thread.sleep(1200)
+    // ------------------------------------------------------------ 0-1000 normalized touch (game / generic)
+
+    private fun screenSize(): Pair<Int, Int> {
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = wm.maximumWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val m = resources.displayMetrics
+            m.widthPixels to m.heightPixels
         }
-        val m = resources.displayMetrics
-        return tap(m.widthPixels / 2f, m.heightPixels * 0.30f)
+    }
+
+    fun tapNorm(x: Double, y: Double): Boolean {
+        val (w, h) = screenSize()
+        return tap((x / 1000 * w).toFloat(), (y / 1000 * h).toFloat())
+    }
+
+    fun holdNorm(x: Double, y: Double, ms: Long): Boolean {
+        val (w, h) = screenSize()
+        return tap((x / 1000 * w).toFloat(), (y / 1000 * h).toFloat(), ms.coerceIn(100, 8000))
+    }
+
+    fun swipeNorm(x1: Double, y1: Double, x2: Double, y2: Double): Boolean {
+        val (w, h) = screenSize()
+        return swipe(
+            (x1 / 1000 * w).toFloat(), (y1 / 1000 * h).toFloat(),
+            (x2 / 1000 * w).toFloat(), (y2 / 1000 * h).toFloat(), 300
+        )
+    }
+
+    fun clickExactDesc(vararg names: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val node = findFirst(root) { n ->
+            val d = n.contentDescription?.toString()?.trim().orEmpty()
+            names.any { d.equals(it, true) }
+        } ?: return false
+        return clickNode(node)
+    }
+
+    // ------------------------------------------------------------ YouTube results
+
+    private fun videoNodes(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        fun walk(n: AccessibilityNodeInfo?) {
+            if (n == null) return
+            val d = n.contentDescription?.toString()?.lowercase().orEmpty()
+            val isVideo = d.contains("play video") || d.contains("वीडियो चलाएं") || d.contains("वीडियो चलाएँ")
+            if (isVideo) {
+                if (!(d.contains("sponsored") || d.contains("विज्ञापन"))) out.add(n)
+                return
+            }
+            for (i in 0 until n.childCount) walk(n.getChild(i))
+        }
+        walk(rootInActiveWindow)
+        return out
+    }
+
+    fun videoResults(): List<String> = videoNodes().map { it.contentDescription.toString().take(140) }
+
+    fun clickNthVideo(index: Int): Boolean {
+        val n = videoNodes().getOrNull(index - 1) ?: return false
+        return clickNode(n)
+    }
+
+    // ------------------------------------------------------------ screenshot (Android 11+)
+
+    fun screenshotJpeg(cb: (ByteArray?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) { cb(null); return }
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                    try {
+                        val hb = result.hardwareBuffer
+                        val hw = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                        val soft = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                        hb.close()
+                        if (soft == null) { cb(null); return }
+                        val w = 540
+                        val h = soft.height * w / soft.width
+                        val sc = Bitmap.createScaledBitmap(soft, w, h, true)
+                        val bo = ByteArrayOutputStream()
+                        sc.compress(Bitmap.CompressFormat.JPEG, 55, bo)
+                        cb(bo.toByteArray())
+                    } catch (ex: Exception) {
+                        cb(null)
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) { cb(null) }
+            })
+        } catch (ex: Exception) {
+            cb(null)
+        }
     }
 }

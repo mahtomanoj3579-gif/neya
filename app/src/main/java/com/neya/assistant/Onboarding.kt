@@ -269,6 +269,7 @@ fun IntroScreen(onNext: () -> Unit) {
 fun KeyScreen(onNext: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(Prefs.geminiKey(ctx)) }
+    var uname by remember { mutableStateOf(Prefs.userName(ctx)) }
     NightBackground {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(28.dp).verticalScroll(rememberScrollState()),
@@ -304,6 +305,14 @@ fun KeyScreen(onNext: () -> Unit) {
                 singleLine = true,
                 label = { Text("🔒  Gemini API key") },
                 visualTransformation = PasswordVisualTransformation()
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = uname,
+                onValueChange = { uname = it; Prefs.setUserName(ctx, it) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Tumhara naam (neya isi se bulayegi)") }
             )
             Spacer(Modifier.height(20.dp))
             GlowButton(if (key.isBlank()) "Baad me daalungi  →" else "Aage badho  →", onClick = onNext)

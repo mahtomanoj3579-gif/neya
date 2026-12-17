@@ -12,6 +12,9 @@ object Prefs {
         "call" to "Call alerts",
         "desktop" to "Desktop / home alerts",
         "incoming" to "Incoming call / message alerts",
+        "radios" to "Bluetooth / Hotspot alerts",
+        "camera" to "Camera chalu hone ka alert",
+        "wrongpin" to "Galat PIN / password par chetavni",
         "wake" to "Hamesha live sunna (hands-free)",
         "battery" to "Battery alerts"
     )
@@ -26,6 +29,11 @@ object Prefs {
     fun msgAppOn(c: Context, id: String) =
         sp(c).getBoolean("msgapp_$id", id == "sms" || id == "whatsapp" || id == "whatsapp_biz")
     fun setMsgApp(c: Context, id: String, on: Boolean) = sp(c).edit().putBoolean("msgapp_$id", on).apply()
+
+    fun userName(c: Context): String = sp(c).getString("user_name", "") ?: ""
+    fun setUserName(c: Context, v: String) = sp(c).edit().putString("user_name", v.trim()).apply()
+    fun gameAllowed(c: Context) = sp(c).getBoolean("game_allowed", false)
+    fun setGameAllowed(c: Context, v: Boolean) = sp(c).edit().putBoolean("game_allowed", v).apply()
 
     fun geminiKey(c: Context): String = sp(c).getString("gemini_key", "") ?: ""
     fun setGeminiKey(c: Context, v: String) = sp(c).edit().putString("gemini_key", v.trim()).apply()

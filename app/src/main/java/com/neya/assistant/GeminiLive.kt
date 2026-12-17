@@ -183,15 +183,19 @@ class GeminiLive(
         return o
     }
 
+    private fun num(desc: String): JSONObject = JSONObject().put("type", "NUMBER").put("description", desc)
+
     private fun tools(): JSONArray = JSONArray()
         .put(fn("take_photo", "Front/back camera se photo kheench kar Pictures/neya me save karo.",
             JSONObject().put("camera", str("kaun sa camera", listOf("front", "back", "both"))), listOf("camera")))
-        .put(fn("open_app", "Phone ka koi bhi app kholo (YouTube, WhatsApp, Instagram, Chrome...). App ka naam English me do.",
+        .put(fn("open_app", "Phone ka koi bhi app kholo (YouTube, WhatsApp, Instagram, Chrome, ChatGPT...). App ka naam English me do.",
             JSONObject().put("app_name", str("app ka naam")), listOf("app_name")))
-        .put(fn("youtube_search", "YouTube par gaana/video search karo aur pehla result chalao.",
-            JSONObject().put("query", str("gaane ya video ka naam")).put("play", bool("pehla video chalana hai ya nahi")),
-            listOf("query")))
-        .put(fn("read_screen", "Abhi screen par kya dikh raha hai (text aur buttons) wo padho."))
+        .put(fn("youtube_search", "YouTube par search karo aur results ke naam wapas lo. Phir click_nth_video se sahi wala chalao.",
+            JSONObject().put("query", str("gaane/video/artist ka naam")), listOf("query")))
+        .put(fn("click_nth_video", "YouTube search results me n-wa video chalao (1 = pehla).",
+            JSONObject().put("index", num("kaun sa result, 1 se shuru")), listOf("index")))
+        .put(fn("read_screen", "Screen par dikh rahe text aur buttons padho."))
+        .put(fn("look_screen", "Screen ka screenshot lekar dekho (jab text se kaafi na ho, ya game/photo/design samajhna ho)."))
         .put(fn("click_text", "Screen par diye gaye text/button par tap karo.",
             JSONObject().put("text", str("button ya text jo screen par dikh raha hai")), listOf("text")))
         .put(fn("type_text", "Screen ke text box me text likho; submit=true par enter dabao.",
@@ -200,12 +204,31 @@ class GeminiLive(
             JSONObject().put("key", str("kaun si key", listOf("back", "home", "recents", "notifications"))), listOf("key")))
         .put(fn("scroll", "Screen ko upar ya neeche scroll karo.",
             JSONObject().put("direction", str("disha", listOf("up", "down"))), listOf("direction")))
-        .put(fn("call_contact", "Contact ke naam ya phone number par call lagao.",
+        .put(fn("tap_xy", "Screen par ek point par tap karo. x,y 0-1000 scale par (x left->right, y upar->neeche).",
+            JSONObject().put("x", num("0-1000")).put("y", num("0-1000")), listOf("x", "y")))
+        .put(fn("swipe_xy", "Screen par ek point se doosre tak swipe karo. Sab values 0-1000 scale par.",
+            JSONObject().put("x1", num("start x")).put("y1", num("start y")).put("x2", num("end x")).put("y2", num("end y")),
+            listOf("x1", "y1", "x2", "y2")))
+        .put(fn("hold_xy", "Ek point ko dabaye rakho (milliseconds tak). 0-1000 scale.",
+            JSONObject().put("x", num("0-1000")).put("y", num("0-1000")).put("ms", num("kitni der, ms")), listOf("x", "y", "ms")))
+        .put(fn("wait", "Kuch second ruko (page load hone ke liye).",
+            JSONObject().put("seconds", num("1 se 10")), listOf("seconds")))
+        .put(fn("call_contact", "Contact ke naam ya phone number par seedha call lagao.",
             JSONObject().put("name_or_number", str("contact ka naam ya number")), listOf("name_or_number")))
-        .put(fn("flashlight", "Torch/flashlight on ya off karo.",
+        .put(fn("send_whatsapp", "WhatsApp par kisi ko message bhejo (naam ya number se).",
+            JSONObject().put("name_or_number", str("contact ka naam ya number")).put("text", str("message")),
+            listOf("name_or_number", "text")))
+        .put(fn("send_sms", "SMS bhejo (naam ya number se).",
+            JSONObject().put("name_or_number", str("contact ka naam ya number")).put("text", str("message")),
+            listOf("name_or_number", "text")))
+        .put(fn("open_url", "Browser me link kholo.",
+            JSONObject().put("url", str("poora link")), listOf("url")))
+        .put(fn("flashlight", "Torch on ya off karo.",
             JSONObject().put("on", bool("true=on, false=off")), listOf("on")))
         .put(fn("media_control", "Chal rahe gaane/video ko play-pause, next ya previous karo.",
             JSONObject().put("action", str("action", listOf("play_pause", "next", "previous"))), listOf("action")))
+        .put(fn("game_mode", "Game mode on/off. On hone par har ~1.5 sec me screenshot milta hai aur tum tap/swipe se game khelti ho.",
+            JSONObject().put("on", bool("true=shuru, false=band")), listOf("on")))
 
     private fun setupMessage(): String {
         val decls = tools()
@@ -224,7 +247,7 @@ class GeminiLive(
             )
             .put(
                 "systemInstruction", JSONObject().put(
-                    "parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))
+                    "parts", JSONArray().put(JSONObject().put("text", Persona.text(ctx)))
                 )
             )
             .put(
@@ -248,6 +271,16 @@ class GeminiLive(
             lastAudio = System.currentTimeMillis()
             onStatus("Bolo, main sun rahi hoon…")
             startMic()
+            Thread {
+                while (running) {
+                    try {
+                        if (LiveController.gameMode) {
+                            NeyaAccessibilityService.instance?.screenshotJpeg { b -> if (b != null) sendFrame(b) }
+                        }
+                        Thread.sleep(1500)
+                    } catch (e: Exception) { }
+                }
+            }.start()
             return
         }
 
@@ -268,20 +301,30 @@ class GeminiLive(
         }
 
         j.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
-            val responses = JSONArray()
             for (i in 0 until calls.length()) {
                 val c = calls.getJSONObject(i)
+                val id = c.optString("id")
                 val name = c.optString("name")
-                val result = Actions.run(ctx, name, c.optJSONObject("args"))
-                responses.put(
-                    JSONObject().put("id", c.optString("id")).put("name", name)
+                val args = c.optJSONObject("args")
+                // lamba kaam audio rokta na ho isliye alag thread me
+                Thread {
+                    val result = try { Actions.run(ctx, name, args, this) } catch (e: Exception) { "error: ${e.message}" }
+                    val resp = JSONObject().put("id", id).put("name", name)
                         .put("response", JSONObject().put("result", result))
-                )
+                    ws?.send(
+                        JSONObject().put(
+                            "toolResponse",
+                            JSONObject().put("functionResponses", JSONArray().put(resp))
+                        ).toString()
+                    )
+                }.start()
             }
-            ws?.send(
-                JSONObject().put("toolResponse", JSONObject().put("functionResponses", responses)).toString()
-            )
         }
+    }
+
+    fun sendFrame(jpeg: ByteArray) {
+        val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        ws?.send("{\"realtimeInput\":{\"video\":{\"data\":\"$b64\",\"mimeType\":\"image/jpeg\"}}}")
     }
 
     private fun flushTrack() {
@@ -366,7 +409,7 @@ object GeminiChat {
             )
         }
         val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.text(ctx)))))
             .put("contents", contents)
             .toString()
         var lastCode = 0

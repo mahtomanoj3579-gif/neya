@@ -11,7 +11,7 @@ object Prefs {
         "airplane" to "Flight mode alerts",
         "call" to "Call alerts",
         "desktop" to "Desktop / home alerts",
-        "wake" to "Hey neya — bolkar jagao (hands-free)",
+        "wake" to "Hamesha live sunna (hands-free)",
         "battery" to "Battery alerts"
     )
 

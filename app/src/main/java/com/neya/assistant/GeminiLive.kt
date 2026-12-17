@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
  */
 class GeminiLive(
     private val ctx: Context,
+    private val alwaysOn: Boolean,
     private val onStatus: (String) -> Unit,
     private val onEnd: () -> Unit
 ) {
@@ -54,13 +55,15 @@ class GeminiLive(
     @Volatile private var running = false
     @Volatile private var ready = false
     @Volatile private var lastAudio = 0L
+    @Volatile private var activeUntil = 0L
+    private var glowOn = false
     private var micThread: Thread? = null
 
     fun start() {
         running = true
         ready = false
         modelIdx = 0
-        GlowOverlay.show(ctx)
+        if (!alwaysOn) glow(true)
         initTrack()
         connect()
     }
@@ -77,8 +80,15 @@ class GeminiLive(
         try { track?.stop() } catch (e: Exception) { }
         try { track?.release() } catch (e: Exception) { }
         track = null
+        glowOn = false
         GlowOverlay.hide(ctx)
         onEnd()
+    }
+
+    private fun glow(on: Boolean) {
+        if (on == glowOn) return
+        glowOn = on
+        if (on) GlowOverlay.show(ctx) else GlowOverlay.hide(ctx)
     }
 
     private fun initTrack() {
@@ -87,7 +97,7 @@ class GeminiLive(
         track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -208,6 +218,7 @@ class GeminiLive(
                     val data = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data")
                     if (!data.isNullOrEmpty()) {
                         lastAudio = System.currentTimeMillis()
+                        activeUntil = lastAudio + 1500
                         val bytes = Base64.decode(data, Base64.DEFAULT)
                         try { track?.write(bytes, 0, bytes.size) } catch (e: Exception) { }
                     }
@@ -280,11 +291,24 @@ class GeminiLive(
         micThread = Thread {
             val buf = ByteArray(2560)
             while (running) {
-                if (ready && System.currentTimeMillis() - lastAudio > 45000) {
+                if (!alwaysOn && ready && System.currentTimeMillis() - lastAudio > 45000) {
                     stop()
                     break
                 }
                 val n = rec.read(buf, 0, buf.size)
+                if (n > 0 && alwaysOn) {
+                    // bolne par hi screen ka glow chale (user ya neya jab bol rahe hon)
+                    var peak = 0
+                    var i = 0
+                    while (i + 1 < n) {
+                        val v = Math.abs(((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)).toShort().toInt())
+                        if (v > peak) peak = v
+                        i += 2
+                    }
+                    val now = System.currentTimeMillis()
+                    if (peak > 3000) activeUntil = maxOf(activeUntil, now + 2500)
+                    glow(now < activeUntil)
+                }
                 if (n > 0 && ready) {
                     val b64 = Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)
                     ws?.send(

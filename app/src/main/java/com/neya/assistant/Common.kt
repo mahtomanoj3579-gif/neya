@@ -48,11 +48,22 @@ object LiveController {
     var status by mutableStateOf("Mic dabao aur baat shuru karo")
     private var live: GeminiLive? = null
 
+    /** User ne mic button se band kiya hai — dobara dabane tak auto-start nahi hoga. */
+    @Volatile var pausedByUser = false
+    @Volatile var lastEnd = 0L
+    @Volatile var lastFailed = false
+
     fun toggle(ctx: Context) {
-        if (active) stop() else start(ctx)
+        if (active) {
+            pausedByUser = true
+            stop()
+        } else {
+            pausedByUser = false
+            start(ctx)
+        }
     }
 
-    fun start(ctx: Context) {
+    fun start(ctx: Context, alwaysOn: Boolean = false) {
         val app = ctx.applicationContext
         if (active) return
         if (Prefs.geminiKey(app).isBlank()) {
@@ -67,10 +78,13 @@ object LiveController {
         status = "Connect ho rahi hoon…"
         live = GeminiLive(
             app,
+            alwaysOn,
             { s -> status = s },
             {
                 active = false
-                if (!status.startsWith("Connect nahi")) status = "Mic dabao aur baat shuru karo"
+                lastEnd = System.currentTimeMillis()
+                lastFailed = status.startsWith("Connect nahi")
+                if (!lastFailed) status = "Mic dabao aur baat shuru karo"
             }
         ).also { it.start() }
     }

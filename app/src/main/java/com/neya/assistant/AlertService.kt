@@ -230,113 +230,29 @@ class AlertService : Service() {
         }
     }
 
-    // ---------------------------------------------------------------- "neya" wake word
-
-    private var recognizer: SpeechRecognizer? = null
-    private val wakeWords = listOf("neya", "neyaa", "नेया", "नेआ", "निया", "नैया")
+    // ---------------------------------------------------------------- hamesha-live (hands-free)
 
     private val wakeTick = object : Runnable {
         override fun run() {
-            wakeCheck()
+            liveCheck()
             main.postDelayed(this, 3000)
         }
     }
 
-    private fun wakeCheck() {
+    /** Gemini Live session hamesha chalu rakhta hai; band ho jaye to apne aap dobara jodta hai. */
+    private fun liveCheck() {
         val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        val want = micOk && Prefs.alertOn(this, "wake") && !LiveController.active
-        if (want && recognizer == null) startWake()
-        else if (!want && recognizer != null) stopWake()
-    }
-
-    private fun googleRecognizerInstalled(): Boolean = try {
-        packageManager.getPackageInfo("com.google.android.googlequicksearchbox", 0)
-        true
-    } catch (e: Exception) {
-        false
-    }
-
-    private fun startWake() {
-        try {
-            // neya ka apna stub recognizer nahi, Google ka asli recognizer use karo
-            val r = if (googleRecognizerInstalled()) {
-                SpeechRecognizer.createSpeechRecognizer(
-                    this,
-                    ComponentName(
-                        "com.google.android.googlequicksearchbox",
-                        "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
-                    )
-                )
-            } else SpeechRecognizer.createSpeechRecognizer(this)
-            r.setRecognitionListener(wakeListener)
-            recognizer = r
-            listenOnce()
-        } catch (e: Exception) {
-            recognizer = null
-        }
-    }
-
-    private fun listenOnce() {
-        val r = recognizer ?: return
-        try {
-            r.startListening(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            )
-        } catch (e: Exception) { }
-    }
-
-    private fun stopWake() {
-        val r = recognizer ?: return
-        recognizer = null
-        try { r.cancel() } catch (e: Exception) { }
-        try { r.destroy() } catch (e: Exception) { }
-    }
-
-    private fun heard(list: List<String>?) {
-        if (list == null || recognizer == null) return
-        val hit = list.any { t -> wakeWords.any { t.lowercase().contains(it) } }
-        if (hit) {
-            stopWake()
-            LiveController.start(this)
-        }
-    }
-
-    private val wakeListener = object : RecognitionListener {
-        override fun onResults(results: Bundle?) {
-            heard(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
-            main.postDelayed({ if (recognizer != null) listenOnce() }, 400)
-        }
-
-        override fun onPartialResults(partialResults: Bundle?) {
-            heard(partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
-        }
-
-        override fun onError(error: Int) {
-            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                stopWake()
-                return
-            }
-            val delay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 2000L else 700L
-            main.postDelayed({ if (recognizer != null) listenOnce() }, delay)
-        }
-
-        override fun onReadyForSpeech(params: Bundle?) {}
-        override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
-        override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
-        override fun onEvent(eventType: Int, params: Bundle?) {}
+        if (!micOk || !Prefs.alertOn(this, "wake")) return
+        if (LiveController.active || LiveController.pausedByUser) return
+        if (Prefs.geminiKey(this).isBlank()) return
+        val wait = if (LiveController.lastFailed) 20000L else 3000L
+        if (System.currentTimeMillis() - LiveController.lastEnd < wait) return
+        LiveController.start(this, true)
     }
 
     override fun onDestroy() {
         main.removeCallbacks(wakeTick)
-        stopWake()
         try { getSystemService(CameraManager::class.java).unregisterTorchCallback(torchCb) } catch (e: Exception) { }
         try { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(netCb) } catch (e: Exception) { }
         try { unregisterReceiver(receiver) } catch (e: Exception) { }

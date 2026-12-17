@@ -97,7 +97,7 @@ class GeminiLive(
         track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -111,6 +111,13 @@ class GeminiLive(
             .setBufferSizeInBytes(maxOf(min, 4096) * 4)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        // seedha loudspeaker (upar wale earpiece se nahi)
+        try {
+            val am = ctx.getSystemService(android.media.AudioManager::class.java)
+            val sp = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            if (sp != null) track?.setPreferredDevice(sp)
+        } catch (e: Exception) { }
         track?.play()
     }
 
@@ -161,22 +168,47 @@ class GeminiLive(
         }
     }
 
+    private fun str(desc: String, enum: List<String>? = null): JSONObject =
+        JSONObject().put("type", "STRING").put("description", desc).also {
+            if (enum != null) it.put("enum", JSONArray(enum))
+        }
+
+    private fun bool(desc: String): JSONObject = JSONObject().put("type", "BOOLEAN").put("description", desc)
+
+    private fun fn(name: String, desc: String, props: JSONObject? = null, required: List<String> = emptyList()): JSONObject {
+        val o = JSONObject().put("name", name).put("description", desc)
+        if (props != null) {
+            o.put("parameters", JSONObject().put("type", "OBJECT").put("properties", props).put("required", JSONArray(required)))
+        }
+        return o
+    }
+
+    private fun tools(): JSONArray = JSONArray()
+        .put(fn("take_photo", "Front/back camera se photo kheench kar Pictures/neya me save karo.",
+            JSONObject().put("camera", str("kaun sa camera", listOf("front", "back", "both"))), listOf("camera")))
+        .put(fn("open_app", "Phone ka koi bhi app kholo (YouTube, WhatsApp, Instagram, Chrome...). App ka naam English me do.",
+            JSONObject().put("app_name", str("app ka naam")), listOf("app_name")))
+        .put(fn("youtube_search", "YouTube par gaana/video search karo aur pehla result chalao.",
+            JSONObject().put("query", str("gaane ya video ka naam")).put("play", bool("pehla video chalana hai ya nahi")),
+            listOf("query")))
+        .put(fn("read_screen", "Abhi screen par kya dikh raha hai (text aur buttons) wo padho."))
+        .put(fn("click_text", "Screen par diye gaye text/button par tap karo.",
+            JSONObject().put("text", str("button ya text jo screen par dikh raha hai")), listOf("text")))
+        .put(fn("type_text", "Screen ke text box me text likho; submit=true par enter dabao.",
+            JSONObject().put("text", str("likhne wala text")).put("submit", bool("enter dabana hai")), listOf("text")))
+        .put(fn("press_key", "System button dabao.",
+            JSONObject().put("key", str("kaun si key", listOf("back", "home", "recents", "notifications"))), listOf("key")))
+        .put(fn("scroll", "Screen ko upar ya neeche scroll karo.",
+            JSONObject().put("direction", str("disha", listOf("up", "down"))), listOf("direction")))
+        .put(fn("call_contact", "Contact ke naam ya phone number par call lagao.",
+            JSONObject().put("name_or_number", str("contact ka naam ya number")), listOf("name_or_number")))
+        .put(fn("flashlight", "Torch/flashlight on ya off karo.",
+            JSONObject().put("on", bool("true=on, false=off")), listOf("on")))
+        .put(fn("media_control", "Chal rahe gaane/video ko play-pause, next ya previous karo.",
+            JSONObject().put("action", str("action", listOf("play_pause", "next", "previous"))), listOf("action")))
+
     private fun setupMessage(): String {
-        val photo = JSONObject()
-            .put("name", "take_photo")
-            .put("description", "Phone ke front ya back camera se photo kheench kar Pictures/neya me save karo.")
-            .put(
-                "parameters", JSONObject()
-                    .put("type", "OBJECT")
-                    .put(
-                        "properties", JSONObject().put(
-                            "camera", JSONObject()
-                                .put("type", "STRING")
-                                .put("enum", JSONArray().put("front").put("back").put("both"))
-                        )
-                    )
-                    .put("required", JSONArray().put("camera"))
-            )
+        val decls = tools()
         val setup = JSONObject()
             .put("model", "models/" + models[modelIdx])
             .put(
@@ -195,7 +227,7 @@ class GeminiLive(
                     "parts", JSONArray().put(JSONObject().put("text", Persona.TEXT))
                 )
             )
-            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", JSONArray().put(photo))))
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
         return JSONObject().put("setup", setup).toString()
     }
 
@@ -231,17 +263,7 @@ class GeminiLive(
             for (i in 0 until calls.length()) {
                 val c = calls.getJSONObject(i)
                 val name = c.optString("name")
-                var result = "unknown function"
-                if (name == "take_photo") {
-                    val cam = c.optJSONObject("args")?.optString("camera").orEmpty().ifBlank { "back" }
-                    ctx.startActivity(
-                        Intent(ctx, CameraActivity::class.java)
-                            .putExtra("camera", cam)
-                            .putExtra("auto", true)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                    result = "photo kheench li gayi"
-                }
+                val result = Actions.run(ctx, name, c.optJSONObject("args"))
                 responses.put(
                     JSONObject().put("id", c.optString("id")).put("name", name)
                         .put("response", JSONObject().put("result", result))

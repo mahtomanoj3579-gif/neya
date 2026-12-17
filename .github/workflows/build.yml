@@ -29,16 +29,16 @@ jobs:
       - name: Collect APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/neya-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk out/neya-v2.0.0.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: neya-apk
-          path: out/neya-v1.0.0.apk
+          path: out/neya-v2.0.0.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-build${{ github.run_number }}
-          name: neya V1.0.0 (build ${{ github.run_number }})
-          files: out/neya-v1.0.0.apk
+          tag_name: v2.0.0-build${{ github.run_number }}
+          name: neya V2.0.0 (build ${{ github.run_number }})
+          files: out/neya-v2.0.0.apk

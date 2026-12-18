@@ -268,12 +268,24 @@ class AlertService : Service() {
             if (name != null) "$name का फ़ोन आ रहा है।" else "${Callers.spokenNumber(num)} से फ़ोन आ रहा है।"
         }
         Speaker.speak(c, "incoming", text)
+        // live ko bhi batao taaki "utha lo" bolne par answer_call kar sake
+        LiveController.notifyEvent(
+            "[phone event] $text Agar user kahe utha lo/receive/haan to answer_call tool chalao; " +
+                "kaat do/reject kahe to end_call chalao."
+        )
     }
 
     private fun onCall(state: Int) {
         // IDLE -> OFFHOOK (bina RINGING ke) = outgoing call
         if (lastCallState == TelephonyManager.CALL_STATE_IDLE && state == TelephonyManager.CALL_STATE_OFFHOOK) {
             Speaker.speak(this, "call", "कॉल की जा रही है।", 4000)
+        }
+        if (state == TelephonyManager.CALL_STATE_OFFHOOK) {
+            // call chalu: mic call ko do, live band
+            LiveController.inCall = true
+            LiveController.stop()
+        } else if (state == TelephonyManager.CALL_STATE_IDLE) {
+            LiveController.inCall = false
         }
         lastCallState = state
     }
@@ -321,7 +333,7 @@ class AlertService : Service() {
         val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!micOk || !Prefs.alertOn(this, "wake")) return
-        if (LiveController.active || LiveController.pausedByUser) return
+        if (LiveController.active || LiveController.pausedByUser || LiveController.inCall) return
         if (Prefs.geminiKey(this).isBlank()) return
         val wait = if (LiveController.lastFailed) 20000L else 3000L
         if (System.currentTimeMillis() - LiveController.lastEnd < wait) return

@@ -6,6 +6,7 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.telecom.TelecomManager
 import android.view.KeyEvent
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -36,6 +37,27 @@ object Actions {
                     if (s.clickNthVideo(a.optInt("index", 1))) "video chala diya" else "wo video nahi mila"
                 }
                 "look_screen" -> look(live)
+                "answer_call" -> {
+                    val tm = ctx.getSystemService(TelecomManager::class.java)
+                    tm.acceptRingingCall()
+                    "call utha li"
+                }
+                "end_call" -> {
+                    val tm = ctx.getSystemService(TelecomManager::class.java)
+                    @Suppress("DEPRECATION")
+                    tm.endCall()
+                    "call kaat di"
+                }
+                "see_photo" -> {
+                    val b = capture(ctx, a.optString("camera", "back")) ?: return "photo nahi aayi"
+                    live?.sendFrame(b)
+                    "photo kheench kar tumhe bhej di, ab usse dekh kar batao"
+                }
+                "crop_doctor" -> {
+                    val b = capture(ctx, a.optString("camera", "back")) ?: return "photo nahi aayi"
+                    val q = a.optString("question").ifBlank { Agri.QUESTION }
+                    GeminiChat.askImage(ctx, b, q, Agri.PROMPT)
+                }
                 "tap_xy" -> {
                     val s = NeyaAccessibilityService.instance ?: return NEED_A11Y
                     s.tapNorm(a.optDouble("x"), a.optDouble("y")); "tap kiya"
@@ -137,6 +159,20 @@ object Actions {
         if (list.isEmpty()) return "search khul gaya par results nahi dikhe; read_screen ya look_screen se dekho"
         return "YouTube results (sahi wala chuno, phir click_nth_video):\n" +
             list.take(8).mapIndexed { i, t -> "${i + 1}. $t" }.joinToString("\n")
+    }
+
+    /** Camera kholkar auto photo, phir chhoti JPEG bytes. */
+    private fun capture(ctx: Context, cam: String): ByteArray? {
+        CameraActivity.lastUri = null
+        ctx.startActivity(
+            Intent(ctx, CameraActivity::class.java)
+                .putExtra("camera", if (cam == "front") "front" else "back")
+                .putExtra("auto", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        val t0 = System.currentTimeMillis()
+        while (CameraActivity.lastUri == null && System.currentTimeMillis() - t0 < 15000) Thread.sleep(200)
+        val u = CameraActivity.lastUri ?: return null
+        return Vision.jpegFromUri(ctx, u)
     }
 
     private fun look(live: GeminiLive?): String {

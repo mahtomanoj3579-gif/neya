@@ -227,6 +227,13 @@ class GeminiLive(
             JSONObject().put("on", bool("true=on, false=off")), listOf("on")))
         .put(fn("media_control", "Chal rahe gaane/video ko play-pause, next ya previous karo.",
             JSONObject().put("action", str("action", listOf("play_pause", "next", "previous"))), listOf("action")))
+        .put(fn("answer_call", "Jo call abhi ring ho rahi hai use utha lo (receive karo)."))
+        .put(fn("end_call", "Ring ho rahi call ko reject karo ya chal rahi call kaat do."))
+        .put(fn("see_photo", "Camera se photo kheench kar khud dekho (taaki bata sako ki usme kya hai).",
+            JSONObject().put("camera", str("kaun sa camera", listOf("front", "back"))), listOf("camera")))
+        .put(fn("crop_doctor", "Fasal / sabzi / ped-paudhe ki photo kheench kar bimari, keet, dawa (naam, matra, kimat) pata karo.",
+            JSONObject().put("camera", str("kaun sa camera", listOf("back", "front")))
+                .put("question", str("user ka sawaal, jaise 'is patte par kya bimari hai'")), listOf("camera")))
         .put(fn("game_mode", "Game mode on/off. On hone par har ~1.5 sec me screenshot milta hai aur tum tap/swipe se game khelti ho.",
             JSONObject().put("on", bool("true=shuru, false=band")), listOf("on")))
 
@@ -322,6 +329,17 @@ class GeminiLive(
         }
     }
 
+    fun sendContext(text: String) {
+        val turn = JSONObject().put("role", "user")
+            .put("parts", JSONArray().put(JSONObject().put("text", text)))
+        ws?.send(
+            JSONObject().put(
+                "clientContent",
+                JSONObject().put("turns", JSONArray().put(turn)).put("turnComplete", false)
+            ).toString()
+        )
+    }
+
     fun sendFrame(jpeg: ByteArray) {
         val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
         ws?.send("{\"realtimeInput\":{\"video\":{\"data\":\"$b64\",\"mimeType\":\"image/jpeg\"}}}")
@@ -394,13 +412,11 @@ class GeminiLive(
     }
 }
 
-/** Text chat ke liye simple REST call (busy/503 par dusre model se retry). */
+/** Text chat / photo ke liye REST (busy/503 par dusre model se retry). */
 object GeminiChat {
     private val MODELS = listOf("gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-lite-latest")
 
     fun ask(ctx: Context, history: List<Pair<Boolean, String>>): String {
-        val key = Prefs.geminiKey(ctx)
-        if (key.isBlank()) return "Pehle Settings me Gemini key daalo, dost."
         val contents = JSONArray()
         history.forEach { (me, t) ->
             contents.put(
@@ -408,8 +424,27 @@ object GeminiChat {
                     .put("parts", JSONArray().put(JSONObject().put("text", t)))
             )
         }
+        return post(ctx, Persona.text(ctx), contents)
+    }
+
+    fun askImage(ctx: Context, jpeg: ByteArray, prompt: String, system: String): String {
+        val parts = JSONArray()
+            .put(
+                JSONObject().put(
+                    "inline_data",
+                    JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                )
+            )
+            .put(JSONObject().put("text", prompt))
+        val contents = JSONArray().put(JSONObject().put("role", "user").put("parts", parts))
+        return post(ctx, system, contents)
+    }
+
+    private fun post(ctx: Context, system: String, contents: JSONArray): String {
+        val key = Prefs.geminiKey(ctx)
+        if (key.isBlank()) return "Pehle Settings me Gemini key daalo, dost."
         val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Persona.text(ctx)))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", contents)
             .toString()
         var lastCode = 0
@@ -429,7 +464,6 @@ object GeminiChat {
                         }
                         lastCode = r.code
                         lastMsg = try { JSONObject(s).getJSONObject("error").getString("message") } catch (e: Exception) { "" }
-                        // key galat / permission: dusre model se bhi nahi chalega
                         if (r.code == 400 || r.code == 401 || r.code == 403) {
                             return "Gemini error ${r.code}: ${lastMsg.take(120)}"
                         }

@@ -142,7 +142,7 @@ fun MainShell(route: String, nav: (String) -> Unit) {
                 Box(Modifier.weight(1f)) {
                     when {
                         route == "home" -> HomeScreen(nav)
-                        route == "scan" -> ScanScreen()
+                        route == "scan" -> CameraScreen()
                         route == "chat" -> ChatScreen()
                         route == "memory" -> MemoryScreen()
                         route == "settings" -> SettingsScreen()
@@ -167,7 +167,7 @@ fun BottomNav(route: String, nav: (String) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavItem("🏠", "Home", route == "home", Modifier.weight(1f)) { nav("home") }
-        NavItem("📷", "Scan", route == "scan", Modifier.weight(1f)) { nav("scan") }
+        NavItem("📷", "Camera", route == "scan", Modifier.weight(1f)) { nav("scan") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { MicButton() }
         NavItem("🧠", "Yaadein", route == "memory", Modifier.weight(1f)) { nav("memory") }
         NavItem("💬", "Chat", route == "chat", Modifier.weight(1f)) { nav("chat") }

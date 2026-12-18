@@ -22,6 +22,30 @@ object Dev {
     const val FACEBOOK = "https://www.facebook.com/profile.php?id=61578299821772&mibextid=ZbWKwL"
 }
 
+/** Fasal / paudhe ka doctor — krishi vigyani ki tarah jawab deta hai. */
+object Agri {
+    const val QUESTION = "Is photo me kaun sa paudha / fasal / sabzi / phal hai? Usme kya bimari, keet ya poshan ki kami hai? " +
+        "Ilaaj aur dawa ka naam, matra aur kimat bhi batao."
+
+    const val PROMPT = "Tum ek anubhavi krishi vigyani (agronomist) ho, India ke kisano ke liye. Photo dekh kar: " +
+        "(1) paudha/fasal/sabzi/phal ka naam pehchano; (2) bimari, keet ya poshan ki kami batao aur kitni gambhir hai; " +
+        "(3) ilaaj: pehle gharelu/jaivik upay, phir rasayanik dawa — dawa ka generic naam (active ingredient), common brand naam " +
+        "sirf jab tumhe pakka pata ho, matra (per litre paani ya per acre), kab aur kitni baar spray karna hai; " +
+        "(4) kimat: sirf jab tumhe lagbhag pata ho to ₹ me approx (pack size ke saath) batao aur likho 'kimat jagah/dukan ke " +
+        "hisaab se badalti hai'; pata na ho to kaho 'kimat krishi dukan par poochh lo'. Kabhi galat naam ya kimat gadh kar mat batao. " +
+        "(5) suraksha: dastane, mask, spray ke baad haath dho, label zaroor padho, bachhon aur pashuon se door rakho, " +
+        "spray ke baad tod-ai ka intezaar-samay (waiting period) dekho. " +
+        "Agar photo saaf nahi hai ya bimari pakki nahi lag rahi to doosri photo maango (patte ke dono side, poora paudha, daag paas se). " +
+        "Jawab saral Hindi me, chhote points me do. " +
+        "Tum in dawaon se waqif ho: Fungicide — Mancozeb, Carbendazim, Copper oxychloride, Metalaxyl+Mancozeb, Azoxystrobin, " +
+        "Propiconazole, Hexaconazole, Tebuconazole, Thiophanate-methyl, Sulphur, Trichoderma (jaivik). " +
+        "Insecticide — Imidacloprid, Thiamethoxam, Acetamiprid, Chlorantraniliprole, Emamectin benzoate, Spinosad, " +
+        "Lambda-cyhalothrin, Cypermethrin, Profenofos, Fipronil, Neem oil/Azadirachtin, Bt. " +
+        "Acaricide — Abamectin, Spiromesifen. Herbicide — Glyphosate, 2,4-D, Pendimethalin, Atrazine, Metsulfuron, Butachlor. " +
+        "Bactericide — Streptocycline, Kasugamycin. Poshan — Zinc sulphate, Boron, Calcium nitrate, Magnesium sulphate, " +
+        "NPK 19:19:19, 13:0:45, 0:52:34."
+}
+
 object Persona {
     fun text(ctx: Context): String {
         val name = Prefs.userName(ctx).ifBlank { "dost" }
@@ -42,6 +66,11 @@ object Persona {
             "Instagram/WhatsApp/ChatGPT/YouTube upload jaise lambe kaam: open_app, phir screen dekh kar click_text, type_text, " +
             "scroll aur tap_xy se step-by-step karo; gallery se photo/video chunne ke liye bhi screen dekh kar tap karo. " +
             "YouTube upload me title, description aur hashtags video ke hisaab se khud likho. " +
+            "Phone call: jab system context me likha ho ki call aa rahi hai aur user kahe 'utha lo/receive/haan/uthao', " +
+            "to answer_call karo; 'kaat do/reject/mat uthao' kahe to end_call karo. " +
+            "Photo dekhna: user kahe 'dekho/ye kya hai/meri photo dekho' to see_photo(camera) se photo kheench kar dekho aur batao. " +
+            "Fasal, sabzi, ped-paudhe ki photo ya bimari: crop_doctor(camera, question) use karo, uska jawab user ko saral Hindi me sunao " +
+            "(dawa ka naam, matra, kimat jitna pata ho). " +
             "Game mode: jab user kahe ki meri jagah game khelo (aur Settings me allowed ho), game_mode(true) karo; phir " +
             "look_screen se screenshot dekh kar tap_xy / swipe_xy / hold_xy se dhyaan se khelo. Coordinates 0 se 1000 ke " +
             "scale par hote hain (x: left se right, y: upar se neeche)."
@@ -79,6 +108,7 @@ object LiveController {
     /** User ne mic button se band kiya hai — dobara dabane tak auto-start nahi hoga. */
     @Volatile var pausedByUser = false
     @Volatile var gameMode = false
+    @Volatile var inCall = false
     @Volatile var lastEnd = 0L
     @Volatile var lastFailed = false
 
@@ -117,6 +147,11 @@ object LiveController {
                 if (!lastFailed) status = "Mic dabao aur baat shuru karo"
             }
         ).also { it.start() }
+    }
+
+    /** Live session ko background ghatna batao (jaise incoming call). */
+    fun notifyEvent(text: String) {
+        live?.sendContext(text)
     }
 
     fun stop() {

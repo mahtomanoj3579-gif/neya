@@ -26,6 +26,7 @@ import java.util.Locale
 class CameraActivity : ComponentActivity() {
     companion object {
         @Volatile var active = false
+        @Volatile var lastUri: android.net.Uri? = null
     }
 
     override fun onResume() {
@@ -120,6 +121,7 @@ class CameraActivity : ComponentActivity() {
         ).build()
         cap.takePicture(opts, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                lastUri = output.savedUri
                 Speaker.speak(this@CameraActivity, null, "फोटो सेव हो गई।")
                 Toast.makeText(this@CameraActivity, "Photo Pictures/neya me save ho gayi", Toast.LENGTH_SHORT).show()
                 if (auto) {

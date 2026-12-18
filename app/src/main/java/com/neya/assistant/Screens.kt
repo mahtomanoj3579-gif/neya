@@ -13,6 +13,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -124,7 +127,12 @@ fun MainShell(route: String, nav: (String) -> Unit) {
             }
         }
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE6F0FF), Color(0xFFF6F0FF))))) {
+        Box(Modifier.fillMaxSize()) {
+            Image(
+                painterResource(R.drawable.splash_girl), null,
+                Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+            )
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f)))))
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 val title = when {
                     route == "settings" -> "Settings"
@@ -163,7 +171,7 @@ fun MainShell(route: String, nav: (String) -> Unit) {
 fun BottomNav(route: String, nav: (String) -> Unit) {
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(30.dp)).background(Color.White.copy(alpha = 0.92f)).padding(vertical = 8.dp),
+            .raised(30).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         NavItem("🏠", "Home", route == "home", Modifier.weight(1f)) { nav("home") }
@@ -193,7 +201,8 @@ fun MicButton() {
         label = "micScale"
     )
     Box(
-        Modifier.size(66.dp).scale(s).clip(CircleShape)
+        Modifier.size(66.dp).scale(s).shadow(14.dp, CircleShape, ambientColor = Color(0xFF7C4DFF), spotColor = Color(0xFF7C4DFF)).clip(CircleShape)
+            .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
             .background(Brush.linearGradient(listOf(Color(0xFF00B8FF), Color(0xFF7C4DFF), Color(0xFFFF4081))))
             .clickable { LiveController.toggle(ctx) },
         contentAlignment = Alignment.Center
@@ -233,7 +242,7 @@ fun HomeScreen(nav: (String) -> Unit) {
             ).forEach { (label, prompt) ->
                 Text(
                     label, color = Blue, fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.85f))
+                    modifier = Modifier.raised(20)
                         .clickable { ChatSeed.text = prompt; nav("chat") }
                         .padding(horizontal = 20.dp, vertical = 10.dp)
                 )
@@ -252,7 +261,7 @@ fun HomeScreen(nav: (String) -> Unit) {
 @Composable
 fun GlassCard(title: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.8f))
+        modifier.raised(20)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -413,7 +422,7 @@ fun MemoryScreen() {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(notes.size) { i ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f)).padding(14.dp),
+                    Modifier.fillMaxWidth().raised(16).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(notes[i], color = Ink, modifier = Modifier.weight(1f))
@@ -442,7 +451,7 @@ fun SettingsScreen() {
         Prefs.ALERTS.forEach { (k, label) ->
             var on by remember { mutableStateOf(Prefs.alertOn(ctx, k)) }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+                Modifier.fillMaxWidth().raised(16)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -460,7 +469,7 @@ fun SettingsScreen() {
         Msg.APPS.filter { Msg.installed(ctx, it) }.forEach { app ->
             var on by remember { mutableStateOf(Prefs.msgAppOn(ctx, app.id)) }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+                Modifier.fillMaxWidth().raised(16)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -497,7 +506,7 @@ fun SettingsScreen() {
         Text("Game helper", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
+            Modifier.fillMaxWidth().raised(16)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -555,7 +564,7 @@ fun PhotosScreen() {
                     }
                 }
             }
-            Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.6f))) {
+            Box(Modifier.aspectRatio(1f).raised(12)) {
                 bmp?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
         }
@@ -598,4 +607,15 @@ fun InfoScreen(title: String) {
             }
         }
     }
+}
+
+
+/** 3D jaisa ubhra hua card/button: parchhai + upar se chamak + kinare ki roshni. */
+fun Modifier.raised(radius: Int = 20): Modifier {
+    val shape = RoundedCornerShape(radius.dp)
+    return this
+        .shadow(12.dp, shape, ambientColor = Color(0xFF3A2E6E), spotColor = Color(0xFF3A2E6E))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFDDE6FF).copy(alpha = 0.90f))))
+        .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF9FB2E8).copy(alpha = 0.7f))), shape)
 }

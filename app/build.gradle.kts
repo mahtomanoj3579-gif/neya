@@ -12,15 +12,27 @@ android {
         applicationId = "com.neya.assistant"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
+        versionCode = 5
         versionName = "2.0.0"
+    }
+
+    // Har build me same key, taaki naya APK purane ke upar update ho sake
+    signingConfigs {
+        create("neya") {
+            storeFile = file("neya.keystore")
+            storePassword = "neya1234"
+            keyAlias = "neya"
+            keyPassword = "neya1234"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // debug key se sign, taaki APK seedha install ho sake
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("neya")
         }
     }
 
@@ -62,7 +74,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }

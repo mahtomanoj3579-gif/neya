@@ -1,7 +1,5 @@
 package com.neya.assistant
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -438,7 +436,6 @@ fun SettingsScreen() {
     var model by remember { mutableStateOf(Prefs.liveModel(ctx)) }
     var uname by remember { mutableStateOf(Prefs.userName(ctx)) }
     var game by remember { mutableStateOf(Prefs.gameAllowed(ctx)) }
-    var qs by remember { mutableStateOf(Prefs.flag(ctx, "qslock")) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Voice alerts", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
@@ -510,34 +507,6 @@ fun SettingsScreen() {
                     "Online games (jaise Free Fire) me auto-play se account ban ho sakta hai.", color = Ink.copy(alpha = 0.55f), fontSize = 11.5.sp)
             }
             Switch(checked = game, onCheckedChange = { game = it; Prefs.setGameAllowed(ctx, it) })
-        }
-        Spacer(Modifier.height(20.dp))
-        Text("Security", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
-        Spacer(Modifier.height(6.dp))
-        val admin = ComponentName(ctx, NeyaAdmin::class.java)
-        val adminOn = ctx.getSystemService(DevicePolicyManager::class.java).isAdminActive(admin)
-        Button(
-            onClick = {
-                ctx.startActivity(
-                    Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Galat PIN dalne par neya bolkar chetavni degi.")
-                )
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text(if (adminOn) "✓  Galat PIN alert chalu hai" else "Galat PIN alert chalu karo (Device admin)") }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.85f))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Quick settings PIN lock", color = Ink)
-                Text("Experimental: control center kholte hi phone ka PIN maangega. Sab phones par ek jaisa nahi chalta.",
-                    color = Ink.copy(alpha = 0.55f), fontSize = 11.5.sp)
-            }
-            Switch(checked = qs, onCheckedChange = { qs = it; Prefs.setFlag(ctx, "qslock", it) })
         }
         Spacer(Modifier.height(20.dp))
         Text("neya V${BuildConfig.VERSION_NAME}", color = Ink.copy(alpha = 0.5f))

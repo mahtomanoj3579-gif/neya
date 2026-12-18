@@ -50,29 +50,13 @@ class NeyaAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
-        if (pkg.contains("systemui")) {
-            maybeLockShade(e)
-            return
-        }
-        if (pkg == packageName) return
+        if (pkg.contains("systemui") || pkg == packageName) return
         if (pkg == lastPkg) return
         lastPkg = pkg
         when {
             pkg == homePkg() -> Speaker.speak(this, "desktop", "डेस्कटॉप चालू है।", 60000)
             isDialer(pkg) -> Speaker.speak(this, "call", "कॉल की जा रही है।", 4000)
         }
-    }
-
-    /** (Experimental) Quick settings / control center kholte hi device PIN maangta hai. */
-    private fun maybeLockShade(e: AccessibilityEvent) {
-        if (!Prefs.flag(this, "qslock")) return
-        val cls = e.className?.toString().orEmpty()
-        val hit = listOf("Shade", "QuickSettings", "ControlCenter", "QSPanel").any { cls.contains(it, true) }
-        if (!hit) return
-        if (AuthActivity.showing || System.currentTimeMillis() < AuthActivity.graceUntil) return
-        try {
-            startActivity(Intent(this, AuthActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (ex: Exception) { }
     }
 
     override fun onInterrupt() {}

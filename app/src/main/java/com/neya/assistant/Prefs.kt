@@ -14,7 +14,6 @@ object Prefs {
         "incoming" to "Incoming call / message alerts",
         "radios" to "Bluetooth / Hotspot alerts",
         "camera" to "Camera chalu hone ka alert",
-        "wrongpin" to "Galat PIN / password par chetavni",
         "wake" to "Hamesha live sunna (hands-free)",
         "battery" to "Battery alerts"
     )

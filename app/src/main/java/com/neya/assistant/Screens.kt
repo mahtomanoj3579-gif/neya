@@ -14,6 +14,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
@@ -184,7 +185,7 @@ fun BottomNav(route: String, nav: (String) -> Unit) {
 
 @Composable
 private fun NavItem(icon: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.then(if (selected) Modifier.padding(horizontal = 4.dp).raised(18) else Modifier).clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(icon, fontSize = 22.sp, modifier = Modifier.scale(if (selected) 1.15f else 1f))
         Text(label, fontSize = 11.sp, color = if (selected) Blue else Ink.copy(alpha = 0.6f), fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
     }
@@ -204,6 +205,7 @@ fun MicButton() {
         Modifier.size(66.dp).scale(s).shadow(14.dp, CircleShape, ambientColor = Color(0xFF7C4DFF), spotColor = Color(0xFF7C4DFF)).clip(CircleShape)
             .border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
             .background(Brush.linearGradient(listOf(Color(0xFF00B8FF), Color(0xFF7C4DFF), Color(0xFFFF4081))))
+            .background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(70f, 50f), radius = 110f))
             .clickable { LiveController.toggle(ctx) },
         contentAlignment = Alignment.Center
     ) {
@@ -229,7 +231,11 @@ fun HomeScreen(nav: (String) -> Unit) {
         Text("$greet, dost", fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Ink, modifier = Modifier.fillMaxWidth())
         Text("Aaj kya karein?", fontSize = 15.sp, color = Ink.copy(alpha = 0.6f), modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.size(230.dp).clickable { LiveController.toggle(ctx) }, contentAlignment = Alignment.Center) {
+        val tilt = rememberTilt()
+        Box(
+            Modifier.size(230.dp).tiltLayer(tilt, 1.6f).clickable { LiveController.toggle(ctx) },
+            contentAlignment = Alignment.Center
+        ) {
             NeyaOrb(Modifier.fillMaxSize(), active = LiveController.active)
         }
         Text(LiveController.status, fontSize = 14.sp, color = Ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
@@ -378,8 +384,14 @@ fun ChatScreen() {
                     val (me, t) = msgs[i]
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (me) Arrangement.End else Arrangement.Start) {
                         Box(
-                            Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(18.dp))
-                                .background(if (me) Blue else Color.White).padding(12.dp)
+                            Modifier.widthIn(max = 290.dp)
+                                .shadow(8.dp, RoundedCornerShape(18.dp), ambientColor = Color(0xFF3A2E6E), spotColor = Color(0xFF3A2E6E))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    if (me) Brush.verticalGradient(listOf(Color(0xFF5C9DFF), Blue))
+                                    else Brush.verticalGradient(listOf(Color.White, Color(0xFFDDE6FF)))
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(18.dp)).padding(12.dp)
                         ) { Text(t, color = if (me) Color.White else Ink) }
                     }
                 }
@@ -619,3 +631,38 @@ fun Modifier.raised(radius: Int = 20): Modifier {
         .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFDDE6FF).copy(alpha = 0.90f))))
         .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF9FB2E8).copy(alpha = 0.7f))), shape)
 }
+
+
+/** Phone jhukane par (accelerometer) cheezein halka 3D ghoomti hain. Returns (x, y) in -1..1 */
+@Composable
+fun rememberTilt(): androidx.compose.runtime.State<Pair<Float, Float>> {
+    val ctx = LocalContext.current
+    val st = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0f to 0f) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val sm = ctx.getSystemService(android.content.Context.SENSOR_SERVICE) as android.hardware.SensorManager
+        val sensor = sm.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        var fx = 0f
+        var fy = 0f
+        val l = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(e: android.hardware.SensorEvent) {
+                val tx = (e.values[0] / 6f).coerceIn(-1f, 1f)
+                val ty = ((e.values[1] - 5f) / 6f).coerceIn(-1f, 1f)
+                fx += (tx - fx) * 0.12f
+                fy += (ty - fy) * 0.12f
+                st.value = fx to fy
+            }
+            override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
+        }
+        if (sensor != null) sm.registerListener(l, sensor, android.hardware.SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sm.unregisterListener(l) }
+    }
+    return st
+}
+
+fun Modifier.tiltLayer(tilt: androidx.compose.runtime.State<Pair<Float, Float>>, strength: Float = 1f): Modifier =
+    this.graphicsLayer {
+        val (x, y) = tilt.value
+        rotationY = -x * 12f * strength
+        rotationX = -y * 12f * strength
+        cameraDistance = 14f * density
+    }

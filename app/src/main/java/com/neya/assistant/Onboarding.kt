@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -147,6 +148,25 @@ fun NeyaOrb(modifier: Modifier = Modifier, active: Boolean = false) {
             ),
             radius = r * 0.62f, center = c
         )
+        // 3D sphere: neeche parchhai, kinare par andhera, upar-baayen chamak
+        drawOval(
+            brush = Brush.radialGradient(listOf(Color(0x55000000), Color.Transparent), center = Offset(c.x, c.y + r * 0.95f), radius = r * 0.55f),
+            topLeft = Offset(c.x - r * 0.55f, c.y + r * 0.85f), size = Size(r * 1.1f, r * 0.2f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color.Transparent, Color(0x66001030)),
+                center = Offset(c.x - r * 0.15f, c.y - r * 0.2f), radius = r * 0.62f
+            ),
+            radius = r * 0.62f, center = c
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color.White.copy(alpha = 0.95f), Color.Transparent),
+                center = Offset(c.x - r * 0.2f, c.y - r * 0.25f), radius = r * 0.2f
+            ),
+            radius = r * 0.2f, center = Offset(c.x - r * 0.2f, c.y - r * 0.25f)
+        )
         rotate(degrees = rot, pivot = c) {
             drawArc(
                 brush = Brush.sweepGradient(
@@ -174,9 +194,15 @@ fun NeyaOrb(modifier: Modifier = Modifier, active: Boolean = false) {
 fun GlowButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(27.dp)
     Box(
-        Modifier.fillMaxWidth().height(54.dp).clip(shape)
-            .background(Cyan.copy(alpha = if (enabled) 0.16f else 0.06f))
-            .border(1.dp, Cyan.copy(alpha = if (enabled) 0.8f else 0.25f), shape)
+        Modifier.fillMaxWidth().height(54.dp)
+            .shadow(if (enabled) 14.dp else 2.dp, shape, ambientColor = Cyan, spotColor = Cyan).clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (enabled) listOf(Cyan.copy(alpha = 0.55f), Color(0xFF0A5C80).copy(alpha = 0.85f))
+                    else listOf(Cyan.copy(alpha = 0.08f), Cyan.copy(alpha = 0.04f))
+                )
+            )
+            .border(1.2.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (enabled) 0.8f else 0.2f), Cyan.copy(alpha = 0.4f))), shape)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -527,9 +553,10 @@ fun PermScreen(onDone: () -> Unit) {
                     val ok = status[i]
                     val shape = RoundedCornerShape(18.dp)
                     Row(
-                        Modifier.fillMaxWidth().clip(shape)
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .border(1.dp, (if (ok) Green else Color.White).copy(alpha = if (ok) 0.7f else 0.15f), shape)
+                        Modifier.fillMaxWidth()
+                            .shadow(10.dp, shape, ambientColor = Color.Black, spotColor = if (ok) Green else Cyan).clip(shape)
+                            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.04f))))
+                            .border(1.2.dp, Brush.verticalGradient(listOf((if (ok) Green else Color.White).copy(alpha = 0.8f), Color.White.copy(alpha = 0.08f))), shape)
                             .clickable(enabled = !ok) { launchStep(i) }
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically

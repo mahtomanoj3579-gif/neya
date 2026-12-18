@@ -44,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -129,11 +130,11 @@ fun MainShell(route: String, nav: (String) -> Unit) {
         }
     ) {
         Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE6F0FF), Color(0xFFF6F0FF)))))
             Image(
                 painterResource(R.drawable.splash_girl), null,
-                Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.05f
             )
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f)))))
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 val title = when {
                     route == "settings" -> "Settings"
@@ -399,11 +400,11 @@ fun ChatScreen() {
         }
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                colors = raisedColors(), shape = RoundedCornerShape(16.dp), value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).raised(16),
                 placeholder = { Text(if (busy) "neya soch rahi hai…" else "neya se kuch bhi poochho…") }
             )
             Spacer(Modifier.size(8.dp))
-            Button(onClick = { send(input) }, enabled = !busy) { Text("➤") }
+            Button(onClick = { send(input) }, enabled = !busy, modifier = Modifier.raised(26), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Blue)) { Text("➤") }
         }
     }
 }
@@ -418,7 +419,7 @@ fun MemoryScreen() {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                colors = raisedColors(), shape = RoundedCornerShape(16.dp), value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f).raised(16),
                 placeholder = { Text("Koi yaad likho…") }
             )
             Spacer(Modifier.size(8.dp))
@@ -460,6 +461,8 @@ fun SettingsScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Voice alerts", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
+        IntruderSection()
+        Spacer(Modifier.height(10.dp))
         Prefs.ALERTS.forEach { (k, label) ->
             var on by remember { mutableStateOf(Prefs.alertOn(ctx, k)) }
             Row(
@@ -498,20 +501,20 @@ fun SettingsScreen() {
         Text("Gemini", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
-            value = key, onValueChange = { key = it; Prefs.setGeminiKey(ctx, it) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("API key") },
+            colors = raisedColors(), shape = RoundedCornerShape(16.dp), value = key, onValueChange = { key = it; Prefs.setGeminiKey(ctx, it) },
+            modifier = Modifier.fillMaxWidth().raised(16), singleLine = true, label = { Text("API key") },
             visualTransformation = PasswordVisualTransformation()
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = uname, onValueChange = { uname = it; Prefs.setUserName(ctx, it) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            colors = raisedColors(), shape = RoundedCornerShape(16.dp), value = uname, onValueChange = { uname = it; Prefs.setUserName(ctx, it) },
+            modifier = Modifier.fillMaxWidth().raised(16), singleLine = true,
             label = { Text("Mera naam (neya isi naam se bulayegi)") }
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
-            value = model, onValueChange = { model = it; Prefs.setLiveModel(ctx, it) },
-            modifier = Modifier.fillMaxWidth(), singleLine = true,
+            colors = raisedColors(), shape = RoundedCornerShape(16.dp), value = model, onValueChange = { model = it; Prefs.setLiveModel(ctx, it) },
+            modifier = Modifier.fillMaxWidth().raised(16), singleLine = true,
             label = { Text("Live model (optional)") }, placeholder = { Text("auto") }
         )
         Spacer(Modifier.height(20.dp))
@@ -626,10 +629,10 @@ fun InfoScreen(title: String) {
 fun Modifier.raised(radius: Int = 20): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     return this
-        .shadow(12.dp, shape, ambientColor = Color(0xFF3A2E6E), spotColor = Color(0xFF3A2E6E))
+        .shadow(18.dp, shape, ambientColor = Color(0xFF2A1F5E), spotColor = Color(0xFF2A1F5E))
         .clip(shape)
-        .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), Color(0xFFDDE6FF).copy(alpha = 0.90f))))
-        .border(1.2.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF9FB2E8).copy(alpha = 0.7f))), shape)
+        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFEAF0FF), Color(0xFFC3D0F5))))
+        .border(2.dp, Brush.verticalGradient(listOf(Color.White, Color(0xFF7F92D0))), shape)
 }
 
 
@@ -666,3 +669,47 @@ fun Modifier.tiltLayer(tilt: androidx.compose.runtime.State<Pair<Float, Float>>,
         rotationX = -y * 12f * strength
         cameraDistance = 14f * density
     }
+
+
+@Composable
+fun raisedColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+    focusedTextColor = Ink, unfocusedTextColor = Ink
+)
+
+/** Settings: galat password par chor alert (device admin). */
+@Composable
+fun IntruderSection() {
+    val ctx = LocalContext.current
+    val dpm = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+    val cn = android.content.ComponentName(ctx, NeyaAdmin::class.java)
+    var admin by remember { mutableStateOf(dpm.isAdminActive(cn)) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val ob = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) admin = dpm.isAdminActive(cn)
+        }
+        lifecycle.addObserver(ob)
+        onDispose { lifecycle.removeObserver(ob) }
+    }
+    Column(Modifier.fillMaxWidth().raised(16).padding(14.dp)) {
+        Text("Chor alert (galat password)", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+        Text(
+            "Koi phone unlock karte waqt 2 baar galat password/PIN/pattern dale to neya aage ke camera se chupke photo " +
+                "khinchegi (Pictures/neya) aur bolegi: \"aapka phone nahi hai, aap rakh dijiye\". " +
+                "Iske liye Device admin chalu karna padta hai.",
+            color = Ink.copy(alpha = 0.7f), fontSize = 13.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        if (admin) Text("✓ Chalu hai", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
+        else Button(onClick = {
+            ctx.startActivity(
+                android.content.Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, cn)
+                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Galat password par chor alert ke liye")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }) { Text("Chalu karo") }
+    }
+}

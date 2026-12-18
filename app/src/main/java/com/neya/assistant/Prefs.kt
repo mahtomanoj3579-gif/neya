@@ -15,7 +15,8 @@ object Prefs {
         "radios" to "Bluetooth / Hotspot alerts",
         "camera" to "Camera chalu hone ka alert",
         "wake" to "Hamesha live sunna (hands-free)",
-        "battery" to "Battery alerts"
+        "battery" to "Battery alerts",
+        "intruder" to "Galat password par photo + chetavani"
     )
 
     private fun sp(c: Context) =

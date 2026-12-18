@@ -43,10 +43,16 @@ class CameraActivity : ComponentActivity() {
     private var capture: ImageCapture? = null
     private var front = false
     private var auto = false
+    private var intruder = false
     private val queue = ArrayDeque<Boolean>() // true = front
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intruder = intent.getBooleanExtra("intruder", false)
+        if (intruder) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
         val mode = intent.getStringExtra("camera") ?: "back"
         auto = intent.getBooleanExtra("auto", false)
         when (mode) {
@@ -109,7 +115,7 @@ class CameraActivity : ComponentActivity() {
 
     private fun shoot() {
         val cap = capture ?: return
-        val name = "neya_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) +
+        val name = (if (intruder) "intruder_" else "neya_") + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) +
             if (front) "_front" else "_back"
         val cv = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -122,8 +128,10 @@ class CameraActivity : ComponentActivity() {
         cap.takePicture(opts, ContextCompat.getMainExecutor(this), object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                 lastUri = output.savedUri
-                Speaker.speak(this@CameraActivity, null, "फोटो सेव हो गई।")
-                Toast.makeText(this@CameraActivity, "Photo Pictures/neya me save ho gayi", Toast.LENGTH_SHORT).show()
+                if (!intruder) {
+                    Speaker.speak(this@CameraActivity, null, "फोटो सेव हो गई।")
+                    Toast.makeText(this@CameraActivity, "Photo Pictures/neya me save ho gayi", Toast.LENGTH_SHORT).show()
+                }
                 if (auto) {
                     queue.removeFirstOrNull()
                     if (queue.isEmpty()) finish() else { front = queue.first(); bind() }

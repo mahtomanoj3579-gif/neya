@@ -330,6 +330,7 @@ class AlertService : Service() {
 
     /** Gemini Live session hamesha chalu rakhta hai; band ho jaye to apne aap dobara jodta hai. */
     private fun liveCheck() {
+        UpdateChecker.refresh(this, force = false)
         val micOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!micOk || !Prefs.alertOn(this, "wake")) return

@@ -52,11 +52,11 @@ fun NeyaApp(autoLive: Boolean) {
         onDispose { lifecycle.removeObserver(o) }
     }
 
-    // app khula ho tab bhi 25 Dec (IST) paar hote hi lock lag jaye
+    // app khula rahe tab bhi site par naya version aate hi lock lag jaye
     LaunchedEffect(Unit) {
         while (true) {
-            if (!UpdateState.locked) UpdateChecker.refresh(ctx)
-            kotlinx.coroutines.delay(20000)
+            kotlinx.coroutines.delay(30000)
+            UpdateChecker.refresh(ctx, force = false)
         }
     }
 

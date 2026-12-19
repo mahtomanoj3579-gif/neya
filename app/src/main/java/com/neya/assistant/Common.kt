@@ -168,41 +168,65 @@ object UpdateState {
 }
 
 /**
- * 25 December 2026 (India time) se mandatory update: pura app lock, sirf "Update" button chalta hai
- * jo neeche wale link ko Chrome me kholta hai. Installed version >= 3.0.0 hote hi lock hat jaata hai.
+ * Update check: aapki app-store site ka data (GitHub repo mahtomanoj3579-gif/App, apps.json)
+ * me NEYA AI (id app_1797687741706) ka "version" padhta hai. Site ka version installed version se
+ * bada hote hi (jaise 3.0.0) pura app lock ho jaata hai; sirf "Update karo" button chalta hai
+ * jo site ka page browser me kholta hai. Installed >= site version hote hi lock hat jaata hai.
  */
 object UpdateChecker {
     const val PAGE = "https://app.mahtomanoj3579.workers.dev/?id=app_1797687741706"
-    private const val MIN_VERSION = 3
-    /** 2026-12-25 00:00 IST */
-    private val DEADLINE: Long = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
-        clear(); set(2026, java.util.Calendar.DECEMBER, 25, 0, 0, 0)
-    }.timeInMillis
+    private const val DATA = "https://raw.githubusercontent.com/mahtomanoj3579-gif/App/main/apps.json"
+    private const val APP_ID = "app_1797687741706"
+    @Volatile private var lastFetch = 0L
 
-    private fun installedMajor(): Int =
-        BuildConfig.VERSION_NAME.trim().removePrefix("V").removePrefix("v").split(".").firstOrNull()?.toIntOrNull() ?: 0
+    private fun ver(s: String): IntArray {
+        val p = s.trim().removePrefix("V").removePrefix("v").split(".")
+        return IntArray(3) { p.getOrNull(it)?.filter { ch -> ch.isDigit() }?.toIntOrNull() ?: 0 }
+    }
 
-    /** Service / Speaker bhi yahi dekhte hain. Ek baar lock hua to clock peeche karne se nahi khulta. */
+    private fun cmp(a: IntArray, b: IntArray): Int {
+        for (i in 0..2) if (a[i] != b[i]) return a[i].compareTo(b[i])
+        return 0
+    }
+
+    private fun sp(c: Context) = c.applicationContext.getSharedPreferences("neya_prefs", Context.MODE_PRIVATE)
+
+    /** Service / Speaker bhi yahi dekhte hain (network nahi, sirf saved state). */
     fun isLocked(c: Context): Boolean {
-        if (installedMajor() >= MIN_VERSION) return false
-        if (Prefs.forceUpdate(c)) return true
-        if (System.currentTimeMillis() >= DEADLINE) {
-            Prefs.setForceUpdate(c, true, PAGE)
-            return true
-        }
-        return false
+        val latest = sp(c).getString("site_latest_ver", null) ?: return false
+        return cmp(ver(latest), ver(BuildConfig.VERSION_NAME)) > 0
     }
 
     fun load(c: Context) {
-        if (installedMajor() >= MIN_VERSION) Prefs.setForceUpdate(c, false, "")
         UpdateState.link = PAGE
         UpdateState.locked = isLocked(c)
     }
 
-    /** Har app open / background se wapas aane par chalta hai. */
-    fun refresh(c: Context) {
+    /** Har app open / background se wapas aane par; khule rehne par bhi har ~1 minute. */
+    fun refresh(c: Context, force: Boolean = true) {
+        val app = c.applicationContext
         UpdateState.link = PAGE
-        UpdateState.locked = isLocked(c.applicationContext)
+        UpdateState.locked = isLocked(app)
         if (UpdateState.locked) LiveController.stop()
+        val now = System.currentTimeMillis()
+        if (!force && now - lastFetch < 60000) return
+        lastFetch = now
+        Thread {
+            try {
+                val arr = org.json.JSONArray(Http.get("$DATA?t=$now"))
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("id") == APP_ID) {
+                        val v = o.optString("version")
+                        if (v.isNotBlank()) {
+                            sp(app).edit().putString("site_latest_ver", v).apply()
+                            UpdateState.locked = isLocked(app)
+                            if (UpdateState.locked) LiveController.stop()
+                        }
+                        break
+                    }
+                }
+            } catch (e: Exception) { }
+        }.start()
     }
 }

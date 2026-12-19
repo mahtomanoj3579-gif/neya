@@ -209,11 +209,14 @@ object UpdateChecker {
         UpdateState.locked = isLocked(app)
         if (UpdateState.locked) LiveController.stop()
         val now = System.currentTimeMillis()
-        if (!force && now - lastFetch < 60000) return
+        if (!force && now - lastFetch < (if (UpdateState.locked) 8000 else 60000)) return
         lastFetch = now
         Thread {
             try {
-                val arr = org.json.JSONArray(Http.get("$DATA?t=$now"))
+                val req = okhttp3.Request.Builder().url("$DATA?t=$now")
+                    .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build()
+                val body = Http.client.newCall(req).execute().use { it.body?.string().orEmpty() }
+                val arr = org.json.JSONArray(body)
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     if (o.optString("id") == APP_ID) {

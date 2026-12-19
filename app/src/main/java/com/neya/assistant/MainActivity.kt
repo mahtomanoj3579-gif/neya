@@ -55,7 +55,7 @@ fun NeyaApp(autoLive: Boolean) {
     // app khula rahe tab bhi site par naya version aate hi lock lag jaye
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(30000)
+            kotlinx.coroutines.delay(10000)
             UpdateChecker.refresh(ctx, force = false)
         }
     }

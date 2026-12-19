@@ -46,7 +46,11 @@ class GeminiLive(
         .build()
 
     private val models: List<String> =
-        listOfNotNull(Prefs.liveModel(ctx).ifBlank { null }) + DEFAULT_MODELS
+        (listOfNotNull(
+            Prefs.liveModel(ctx).ifBlank { null },
+            // pichhli baar jo model chala wahi pehle (fallback ka intezaar nahi)
+            ctx.getSharedPreferences("neya_prefs", Context.MODE_PRIVATE).getString("live_ok_model", null)
+        ) + DEFAULT_MODELS).distinct()
 
     private var modelIdx = 0
     private var ws: WebSocket? = null
@@ -110,6 +114,7 @@ class GeminiLive(
             )
             .setBufferSizeInBytes(maxOf(min, 4096) * 2)
             .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         // seedha loudspeaker (upar wale earpiece se nahi)
         try {
@@ -244,6 +249,11 @@ class GeminiLive(
             .put(
                 "generationConfig", JSONObject()
                     .put("responseModalities", JSONArray().put("AUDIO"))
+                    .also {
+                        // soch-vichar (thinking) band: jawab turant shuru
+                        if (models[modelIdx].contains("native-audio"))
+                            it.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+                    }
                     .put(
                         "speechConfig", JSONObject().put(
                             "voiceConfig", JSONObject().put(
@@ -262,8 +272,8 @@ class GeminiLive(
                     "automaticActivityDetection", JSONObject()
                         .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                         .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
-                        .put("prefixPaddingMs", 20)
-                        .put("silenceDurationMs", 400)
+                        .put("prefixPaddingMs", 10)
+                        .put("silenceDurationMs", 250)
                 )
             )
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
@@ -275,6 +285,7 @@ class GeminiLive(
 
         if (j.has("setupComplete")) {
             ready = true
+            ctx.getSharedPreferences("neya_prefs", Context.MODE_PRIVATE).edit().putString("live_ok_model", models[modelIdx]).apply()
             lastAudio = System.currentTimeMillis()
             onStatus("Bolo, main sun rahi hoon…")
             startMic()
@@ -381,7 +392,7 @@ class GeminiLive(
             return
         }
         micThread = Thread {
-            val buf = ByteArray(1280)
+            val buf = ByteArray(640)
             while (running) {
                 if (!alwaysOn && ready && System.currentTimeMillis() - lastAudio > 45000) {
                     stop()

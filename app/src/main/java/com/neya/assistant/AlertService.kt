@@ -324,7 +324,7 @@ class AlertService : Service() {
     private val wakeTick = object : Runnable {
         override fun run() {
             liveCheck()
-            main.postDelayed(this, 3000)
+            main.postDelayed(this, 1000)
         }
     }
 
@@ -335,7 +335,7 @@ class AlertService : Service() {
         if (!micOk || !Prefs.alertOn(this, "wake")) return
         if (LiveController.active || LiveController.pausedByUser || LiveController.inCall) return
         if (Prefs.geminiKey(this).isBlank()) return
-        val wait = if (LiveController.lastFailed) 20000L else 3000L
+        val wait = if (LiveController.lastFailed) 20000L else 1000L
         if (System.currentTimeMillis() - LiveController.lastEnd < wait) return
         LiveController.start(this, true)
     }

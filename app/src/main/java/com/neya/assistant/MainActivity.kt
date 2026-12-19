@@ -18,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 class MainActivity : ComponentActivity() {
@@ -42,6 +45,20 @@ class MainActivity : ComponentActivity() {
 fun NeyaApp(autoLive: Boolean) {
     val ctx = LocalContext.current
     var route by remember { mutableStateOf("splash") }
+    var splashDone by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+
+    // splash ke dauran hi site se version pata karo (max 5 sec), tab tak aage nahi badhte
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            withTimeoutOrNull(5000) { UpdateChecker.fetchSync(ctx.applicationContext) }
+        }
+        UpdateChecker.load(ctx)
+        checked = true
+    }
+    LaunchedEffect(splashDone, checked) {
+        if (splashDone && checked && route == "splash") route = if (Prefs.onboarded(ctx)) "home" else "intro"
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
@@ -66,7 +83,7 @@ fun NeyaApp(autoLive: Boolean) {
 
     Box(Modifier.fillMaxSize()) {
         when (route) {
-            "splash" -> SplashScreen { route = if (Prefs.onboarded(ctx)) "home" else "intro" }
+            "splash" -> SplashScreen { splashDone = true }
             "intro" -> IntroScreen { route = "key" }
             "key" -> KeyScreen { route = "perms" }
             "perms" -> PermScreen {

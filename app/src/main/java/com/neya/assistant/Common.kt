@@ -202,6 +202,50 @@ object UpdateChecker {
         UpdateState.locked = isLocked(c)
     }
 
+    /** Site se version padho (blocking, background thread me hi chalao). */
+    fun fetchSync(app: Context) {
+        val now = System.currentTimeMillis()
+        lastFetch = now
+        try {
+            val req = okhttp3.Request.Builder().url("$DATA?t=$now")
+                .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build()
+            val client = Http.client.newBuilder()
+                .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+            client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) { sp(app).edit().putString("site_err", "HTTP ${r.code}").apply(); return }
+                val arr = org.json.JSONArray(r.body?.string().orEmpty())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    if (o.optString("id") == APP_ID) {
+                        val v = o.optString("version")
+                        if (v.isNotBlank()) {
+                            sp(app).edit().putString("site_latest_ver", v).putString("site_err", "")
+                                .putLong("site_checked", System.currentTimeMillis()).apply()
+                            UpdateState.locked = isLocked(app)
+                            if (UpdateState.locked) LiveController.stop()
+                        } else sp(app).edit().putString("site_err", "version khali").apply()
+                        return
+                    }
+                }
+                sp(app).edit().putString("site_err", "app id site me nahi mili").apply()
+            }
+        } catch (e: Exception) {
+            sp(app).edit().putString("site_err", (e.javaClass.simpleName + ": " + e.message).take(120)).apply()
+        }
+    }
+
+    /** Jaanch ki halat (About -> Upgrade me dikhti hai). */
+    fun status(c: Context): String {
+        val p = sp(c)
+        val ver = p.getString("site_latest_ver", null)
+        val err = p.getString("site_err", "").orEmpty()
+        val t = p.getLong("site_checked", 0L)
+        val when_ = if (t > 0) java.text.SimpleDateFormat("dd MMM HH:mm:ss", java.util.Locale.US).format(java.util.Date(t)) else "abhi tak nahi"
+        return "Installed: V${BuildConfig.VERSION_NAME}\nSite ka version: ${ver ?: "pata nahi"}\nAakhri jaanch: $when_" +
+            (if (err.isNotBlank()) "\nGadbad: $err" else "")
+    }
+
     /** Har app open / background se wapas aane par; khule rehne par bhi har ~1 minute. */
     fun refresh(c: Context, force: Boolean = true) {
         val app = c.applicationContext
@@ -210,26 +254,6 @@ object UpdateChecker {
         if (UpdateState.locked) LiveController.stop()
         val now = System.currentTimeMillis()
         if (!force && now - lastFetch < (if (UpdateState.locked) 8000 else 60000)) return
-        lastFetch = now
-        Thread {
-            try {
-                val req = okhttp3.Request.Builder().url("$DATA?t=$now")
-                    .header("Cache-Control", "no-cache").header("Pragma", "no-cache").build()
-                val body = Http.client.newCall(req).execute().use { it.body?.string().orEmpty() }
-                val arr = org.json.JSONArray(body)
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    if (o.optString("id") == APP_ID) {
-                        val v = o.optString("version")
-                        if (v.isNotBlank()) {
-                            sp(app).edit().putString("site_latest_ver", v).apply()
-                            UpdateState.locked = isLocked(app)
-                            if (UpdateState.locked) LiveController.stop()
-                        }
-                        break
-                    }
-                }
-            } catch (e: Exception) { }
-        }.start()
+        Thread { fetchSync(app) }.start()
     }
 }

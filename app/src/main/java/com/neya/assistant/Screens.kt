@@ -596,7 +596,7 @@ fun InfoScreen(title: String) {
                 "• Photos sirf tumhare phone ke Pictures/neya folder me rehti hain.\n" +
                 "• System alerts (torch, battery, network, call) phone par hi offline bole jaate hain."
         "About" -> "neya V${BuildConfig.VERSION_NAME}\n\nTumhari hands-free AI dost — live baatcheet, 24x7 voice alerts aur camera."
-        "Upgrade" -> "Naye version ka update isi site se aata hai: ${UpdateChecker.PAGE}"
+        "Upgrade" -> "Naye version ka update isi site se aata hai:\n${UpdateChecker.PAGE}\n\n" + UpdateChecker.status(LocalContext.current)
         "Notifications" -> "neya 24x7 notification me chalti rehti hai taaki system alerts kabhi miss na ho."
         else -> "Ye section jaldi aa raha hai. Tab tak neya se Chat ya Live call me poochh lo 💙"
     }

@@ -55,6 +55,7 @@ object Speaker : TextToSpeech.OnInitListener {
     /** key = alert toggle ka naam (null = hamesha bolo). gapMs = same text dobara kitni der baad bol sakti hai. */
     @Synchronized
     fun speak(ctx: Context, key: String?, text: String, gapMs: Long = 0L) {
+        if (UpdateChecker.isLocked(ctx)) return
         if (key != null && !Prefs.alertOn(ctx, key)) return
         val now = System.currentTimeMillis()
         if (gapMs > 0) {

@@ -124,7 +124,7 @@ object LiveController {
 
     fun start(ctx: Context, alwaysOn: Boolean = false) {
         val app = ctx.applicationContext
-        if (active) return
+        if (active || UpdateChecker.isLocked(app)) return
         if (Prefs.geminiKey(app).isBlank()) {
             status = "Pehle Settings me Gemini key daalo"
             return
@@ -168,74 +168,41 @@ object UpdateState {
 }
 
 /**
- * apk-update-site.onrender.com se latest version check.
- * Site par V3.0.0 (ya "Version 3") dikhte hi app permanent lock ho jaata hai,
- * jab tak installed version >= latest na ho.
+ * 25 December 2026 (India time) se mandatory update: pura app lock, sirf "Update" button chalta hai
+ * jo neeche wale link ko Chrome me kholta hai. Installed version >= 3.0.0 hote hi lock hat jaata hai.
  */
 object UpdateChecker {
-    const val PAGE = "https://apk-update-site.onrender.com/"
-    private val MIN_FORCE = intArrayOf(3, 0, 0)
+    const val PAGE = "https://app.mahtomanoj3579.workers.dev/?id=app_1797687741706"
+    private const val MIN_VERSION = 3
+    /** 2026-12-25 00:00 IST */
+    private val DEADLINE: Long = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("Asia/Kolkata")).apply {
+        clear(); set(2026, java.util.Calendar.DECEMBER, 25, 0, 0, 0)
+    }.timeInMillis
 
-    private fun ver(s: String): IntArray {
-        val p = s.trim().removePrefix("V").removePrefix("v").split(".")
-        return IntArray(3) { p.getOrNull(it)?.toIntOrNull() ?: 0 }
-    }
+    private fun installedMajor(): Int =
+        BuildConfig.VERSION_NAME.trim().removePrefix("V").removePrefix("v").split(".").firstOrNull()?.toIntOrNull() ?: 0
 
-    private fun cmp(a: IntArray, b: IntArray): Int {
-        for (i in 0..2) if (a[i] != b[i]) return a[i].compareTo(b[i])
-        return 0
-    }
-
-    private fun latest(html: String): IntArray? {
-        var best: IntArray? = null
-        Regex("(?i)\\b(?:v|version\\s*)(\\d+)\\.(\\d+)\\.(\\d+)").findAll(html).forEach {
-            val v = intArrayOf(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt())
-            if (best == null || cmp(v, best!!) > 0) best = v
+    /** Service / Speaker bhi yahi dekhte hain. Ek baar lock hua to clock peeche karne se nahi khulta. */
+    fun isLocked(c: Context): Boolean {
+        if (installedMajor() >= MIN_VERSION) return false
+        if (Prefs.forceUpdate(c)) return true
+        if (System.currentTimeMillis() >= DEADLINE) {
+            Prefs.setForceUpdate(c, true, PAGE)
+            return true
         }
-        if (Regex("(?i)\\bversion\\s*3\\b").containsMatchIn(html)) {
-            val v = intArrayOf(3, 0, 0)
-            if (best == null || cmp(v, best!!) > 0) best = v
-        }
-        return best
+        return false
     }
 
-    private fun apkLink(html: String): String {
-        val m = Regex("(?i)href\\s*=\\s*[\"']([^\"']+?\\.apk[^\"']*)[\"']").find(html)
-        return try {
-            if (m != null) URI(PAGE).resolve(m.groupValues[1]).toString() else PAGE
-        } catch (e: Exception) {
-            PAGE
-        }
-    }
-
-    /** App start par saved lock state load. */
     fun load(c: Context) {
-        val cur = ver(BuildConfig.VERSION_NAME)
-        if (Prefs.forceUpdate(c) && cmp(cur, MIN_FORCE) >= 0) {
-            Prefs.setForceUpdate(c, false, "")
-        }
-        UpdateState.locked = Prefs.forceUpdate(c)
-        UpdateState.link = Prefs.updateLink(c).ifBlank { PAGE }
+        if (installedMajor() >= MIN_VERSION) Prefs.setForceUpdate(c, false, "")
+        UpdateState.link = PAGE
+        UpdateState.locked = isLocked(c)
     }
 
     /** Har app open / background se wapas aane par chalta hai. */
     fun refresh(c: Context) {
-        val app = c.applicationContext
-        Thread {
-            try {
-                val html = Http.get(PAGE)
-                val latest = latest(html) ?: return@Thread
-                val cur = ver(BuildConfig.VERSION_NAME)
-                if (cmp(latest, MIN_FORCE) >= 0 && cmp(latest, cur) > 0) {
-                    val link = apkLink(html)
-                    Prefs.setForceUpdate(app, true, link)
-                    UpdateState.link = link
-                    UpdateState.locked = true
-                } else if (cmp(cur, latest) >= 0) {
-                    Prefs.setForceUpdate(app, false, "")
-                    UpdateState.locked = false
-                }
-            } catch (e: Exception) { }
-        }.start()
+        UpdateState.link = PAGE
+        UpdateState.locked = isLocked(c.applicationContext)
+        if (UpdateState.locked) LiveController.stop()
     }
 }

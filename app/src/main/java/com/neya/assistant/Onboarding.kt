@@ -392,7 +392,7 @@ fun UpdateLockScreen() {
             Text("Naya update zaroori hai", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
             Text(
-                "neya V3.0.0 aa gaya hai. Ise download aur install kiye bina app use nahi hoga.",
+                "neya ka naya version aa gaya hai. Update download aur install kiye bina app use nahi hoga.",
                 color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, textAlign = TextAlign.Center, lineHeight = 22.sp
             )
             Spacer(Modifier.weight(1f))

@@ -52,6 +52,14 @@ fun NeyaApp(autoLive: Boolean) {
         onDispose { lifecycle.removeObserver(o) }
     }
 
+    // app khula ho tab bhi 25 Dec (IST) paar hote hi lock lag jaye
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (!UpdateState.locked) UpdateChecker.refresh(ctx)
+            kotlinx.coroutines.delay(20000)
+        }
+    }
+
     LaunchedEffect(route) {
         if (autoLive && route == "home") LiveController.start(ctx)
     }

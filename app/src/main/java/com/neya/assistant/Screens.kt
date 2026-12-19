@@ -461,8 +461,6 @@ fun SettingsScreen() {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Voice alerts", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
         Spacer(Modifier.height(6.dp))
-        IntruderSection()
-        Spacer(Modifier.height(10.dp))
         Prefs.ALERTS.forEach { (k, label) ->
             var on by remember { mutableStateOf(Prefs.alertOn(ctx, k)) }
             Row(
@@ -677,39 +675,3 @@ fun raisedColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors
     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
     focusedTextColor = Ink, unfocusedTextColor = Ink
 )
-
-/** Settings: galat password par chor alert (device admin). */
-@Composable
-fun IntruderSection() {
-    val ctx = LocalContext.current
-    val dpm = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
-    val cn = android.content.ComponentName(ctx, NeyaAdmin::class.java)
-    var admin by remember { mutableStateOf(dpm.isAdminActive(cn)) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.DisposableEffect(lifecycle) {
-        val ob = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) admin = dpm.isAdminActive(cn)
-        }
-        lifecycle.addObserver(ob)
-        onDispose { lifecycle.removeObserver(ob) }
-    }
-    Column(Modifier.fillMaxWidth().raised(16).padding(14.dp)) {
-        Text("Chor alert (galat password)", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
-        Text(
-            "Koi phone unlock karte waqt 2 baar galat password/PIN/pattern dale to neya aage ke camera se chupke photo " +
-                "khinchegi (Pictures/neya) aur bolegi: \"aapka phone nahi hai, aap rakh dijiye\". " +
-                "Iske liye Device admin chalu karna padta hai.",
-            color = Ink.copy(alpha = 0.7f), fontSize = 13.sp
-        )
-        Spacer(Modifier.height(8.dp))
-        if (admin) Text("✓ Chalu hai", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
-        else Button(onClick = {
-            ctx.startActivity(
-                android.content.Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, cn)
-                    .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Galat password par chor alert ke liye")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }) { Text("Chalu karo") }
-    }
-}
